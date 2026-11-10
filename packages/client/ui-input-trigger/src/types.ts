@@ -118,6 +118,12 @@ export interface CandidateRequest {
   readonly position: TriggerPosition
   /** Whether this menu was opened or last re-scoped by a drill pick; see {@link HeaderRequest.drilled}. */
   readonly drilled: boolean
+  /**
+   * Attachments the draft currently carries, in draft order, so a source can
+   * enumerate them (图1..图N: count images only) without reading the composer's
+   * payloads. Absent when the wiring layer publishes no attachment state.
+   */
+  readonly attachments?: readonly TriggerAttachment[]
   readonly signal: AbortSignal
 }
 
@@ -241,8 +247,20 @@ export interface InputTriggerSource {
   readonly codec?: ReferenceCodec
 }
 
+/** One attachment the draft carries, as far as a trigger source may know it. */
+export interface TriggerAttachment {
+  readonly id: string
+  readonly kind: 'image' | 'file'
+}
+
 /** Trigger availability tier, derived from the input phase by the wiring layer. */
 export interface TriggerGuard {
   /** plain: '/' and '@' live; claimed: '/' suppressed, '@' live; frozen: none. */
   readonly tier: 'plain' | 'claimed' | 'frozen'
+  /**
+   * Attachments the draft currently carries, in draft order. A source that
+   * enumerates them (image references) numbers by kind; payloads stay with the
+   * composer.
+   */
+  readonly attachments?: readonly TriggerAttachment[]
 }

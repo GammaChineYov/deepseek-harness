@@ -105,7 +105,11 @@ export interface InputTriggerController {
   track(
     draft: string,
     caret: number,
-    guard: { readonly tier: 'plain' | 'claimed' | 'frozen' },
+    guard: {
+      readonly tier: 'plain' | 'claimed' | 'frozen'
+      /** Draft attachments in draft order, so sources can enumerate image references. */
+      readonly attachments?: readonly { readonly id: string; readonly kind: 'image' | 'file' }[]
+    },
     draftRev: number,
   ): void
   /** @param key - intercepted key. @param composing - whether IME composition is active. @returns routing result. */

@@ -80,6 +80,11 @@ export interface SessionInputDeps {
   session?: (() => Pick<SessionSnapshot, 'removed' | 'subagent'>) | undefined
   /** Read the Session's current composer block; absent means never blocked. */
   composerBlock?: (() => ComposerBlock | undefined) | undefined
+  /**
+   * Kind of one draft attachment, for trigger sources that enumerate them
+   * (image references). Absent when the wiring layer publishes no kinds.
+   */
+  attachmentKind?: (id: DraftAttachmentId) => 'image' | 'file' | undefined
   /** Current localized quote removal copy. */
   quoteRemoveLabel?: () => string
   /** Command-plane attachment plumbing (the hub owns the conversation face and the copy). */
@@ -255,8 +260,14 @@ export class SessionInputShell implements SessionInput {
     }
     const caret = this.projection.caret
     if (caret !== null) {
+      const attachments = this.attachmentIds.flatMap((id) => {
+        const kind = this.deps.attachmentKind?.(id)
+        return kind === undefined ? [] : [{ id: String(id), kind }]
+      })
       this.deps.inputTriggers?.()?.track(
-        this.projection.detectText, caret, { tier: guardOf(this.core.state.phase) }, this.rev,
+        this.projection.detectText, caret,
+        { tier: guardOf(this.core.state.phase), attachments },
+        this.rev,
       )
     }
   }

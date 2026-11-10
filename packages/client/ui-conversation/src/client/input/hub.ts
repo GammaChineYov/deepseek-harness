@@ -51,6 +51,8 @@ interface ConversationAttachmentFace {
     accept?: () => void,
   ): Promise<SubmitOutcome>
   serializeDraftAttachments(attachmentIds: readonly DraftAttachmentId[]): Promise<DraftAttachmentSerializationResult>
+  /** Resolve draft ids to their attachment records (kind, preview) without sending. */
+  resolveDraftAttachments(attachmentIds: readonly DraftAttachmentId[]): readonly { id: DraftAttachmentId; kind: 'image' | 'file' }[]
   releaseDraftAttachment(id: DraftAttachmentId): void
 }
 
@@ -183,6 +185,12 @@ export class InputHub implements SessionInputResolver {
       quoteRemoveLabel: () => this.t('quote.remove'),
       session: () => session.getSnapshot(),
       composerBlock: () => this.conversation().blocks.storeFor(session.sessionId).getSnapshot(),
+      // Trigger sources number image references, so they need each draft
+      // attachment's kind; the resolved records stay with the conversation face.
+      attachmentKind: (id) => {
+        const face = this.rootCtx.get('conversation') as ConversationAttachmentFace | undefined
+        return face?.resolveDraftAttachments([id])[0]?.kind
+      },
       steerQueue: () => { void this.steerQueue(session, shell) },
       commandAttachments: {
         serialize: async (ids) => {

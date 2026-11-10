@@ -18,7 +18,7 @@ import { MENU_CLOSED, menuReduce, seedGroups } from '../core/menu.ts'
 import type { MenuEvent, MenuState, TriggerHit } from '../core/contract.ts'
 import type {
   ClientSessionContext, InputTriggerCandidate, InputTriggerCrumb, InputTriggerSource, PickAction,
-  SubmitEnvelope, TriggerChar, TriggerGuard,
+  SubmitEnvelope, TriggerAttachment, TriggerChar, TriggerGuard,
 } from '../types.ts'
 
 /** Token identity a dismissal sticks to: the same trigger, query, and span bounds. */
@@ -36,8 +36,16 @@ function dismissedHit(dismissed: DismissedHit, hit: TriggerHit): boolean {
     && dismissed.start === hit.span.start && dismissed.end === hit.span.end
 }
 
-/** Roster access the controller borrows from the root service (registration order preserved). */
-export interface SourceRoster {
+/** Whether two attachment publishes describe the same draft state. */
+function sameAttachments(a: readonly TriggerAttachment[], b: readonly TriggerAttachment[]): boolean {
+  if (a.length !== b.length) return false
+  return a.every((entry, index) => {
+    const other = b[index]
+    return other !== undefined && entry.id === other.id && entry.kind === other.kind
+  })
+}
+
+/** Roster access the controller borrows from the root service (registration order preserved). */export interface SourceRoster {
   sources(trigger: string): readonly InputTriggerSource[]
   all(): readonly InputTriggerSource[]
 }
@@ -102,6 +110,8 @@ export class InputTriggerController {
   private disposed = false
   /** Per-source lexicon unsubscribers (sources without the hook never enter). */
   private readonly lexiconOffs = new Map<InputTriggerSource, () => void>()
+  /** Attachment state last published by the composer; empty until the first track. */
+  private attachments: readonly TriggerAttachment[] = []
 
   constructor(private readonly deps: InputTriggerControllerDeps) {
     // Scope-birth prewarm: sessions are always agent-backed, so the one-time
@@ -125,6 +135,10 @@ export class InputTriggerController {
    */
   track(draft: string, caret: number, guard: TriggerGuard, draftRev: number): void {
     if (this.disposed) return
+    // Sources that enumerate attachments (image references) read them from the
+    // candidate request; the draft payloads stay with the composer.
+    const prevAttachments = this.attachments
+    this.attachments = guard.attachments ?? []
     const launched = this.launcher.getSnapshot() !== null
     this.clearLauncher()
     const raw = detectTrigger(draft, caret, guard)
@@ -160,6 +174,9 @@ export class InputTriggerController {
       && prev.hit.trigger === hit.trigger && prev.hit.query === hit.query
       && prev.hit.quoted === hit.quoted
       && prev.hit.span.start === hit.span.start && prev.hit.span.end === hit.span.end
+      // Attaching or removing a picture changes what an image source can offer
+      // even though the typed query did not move: refresh instead of returning.
+      && sameAttachments(prevAttachments, this.attachments)
     this.hit = hit
     if (same) return
     const roster = this.deps.roster.sources(hit.trigger)
@@ -549,6 +566,7 @@ export class InputTriggerController {
           quoted: hit.quoted,
           position: hit.position,
           drilled: this.drilled,
+          attachments: this.attachments,
           signal: controller.signal,
         })
         .then(
