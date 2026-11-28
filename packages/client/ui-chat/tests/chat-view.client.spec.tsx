@@ -1514,15 +1514,15 @@ describe('ChatView', () => {
       turnEnds: new Map([[1, 3], [2, 6]]),
     })
     expect(snapshot.navigation.items()).toEqual([
-      { turn: 1, anchorKey: 'fixture:user:1', prompt: 'first prompt', response: 'first response' },
-      { turn: 2, anchorKey: 'fixture:user:4', prompt: 'second prompt', response: 'second response' },
+      { turn: 1, anchorKey: 'fixture:user:1', prompt: 'first prompt', response: 'first response', user: true },
+      { turn: 2, anchorKey: 'fixture:user:4', prompt: 'second prompt', response: 'second response', user: true },
     ])
     const h = makeHarness({}, {}, snapshot)
     const view = render(<h.ChatView {...h.props} />)
     const navigation = view.getByRole('navigation', { name: '轮次导航' })
     const first = await view.findByRole('button', { name: '跳转到第 1 轮' })
     expect(within(navigation).getAllByRole('button').map(mark => mark.getAttribute('aria-label'))).toEqual([
-      '跳转到第 1 轮', '跳转到第 2 轮',
+      '跳转到第 1 轮', '跳转到第 2 轮', '只显示带用户输入的轮次',
     ])
     const second = view.getByRole('button', { name: '跳转到第 2 轮' })
     expect(second.getAttribute('aria-current')).toBe('true')
@@ -1560,7 +1560,7 @@ describe('ChatView', () => {
     const movedSecond = view.getByRole('button', { name: '跳转到第 2 轮' })
     expect(movedSecond).toBe(second)
     expect(within(view.getByRole('navigation')).getAllByRole('button').map(mark => mark.getAttribute('aria-label'))).toEqual([
-      '跳转到第 1 轮', '跳转到第 2 轮', '跳转到第 3 轮',
+      '跳转到第 1 轮', '跳转到第 2 轮', '跳转到第 3 轮', '只显示带用户输入的轮次',
     ])
   })
 

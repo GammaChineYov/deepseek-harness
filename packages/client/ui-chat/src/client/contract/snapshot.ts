@@ -63,6 +63,8 @@ export interface TurnNavigationItem {
   readonly prompt: string
   /** Bounded assistant-response preview; empty until the Turn answers. */
   readonly response: string
+  /** Whether a human message is loaded in this Turn; false for agent continuation rounds. */
+  readonly user: boolean
 }
 
 /** Stable live navigation projection of the loaded Turns. */

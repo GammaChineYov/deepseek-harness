@@ -66,7 +66,7 @@ export function sameTurnNavigationItem(
 ): boolean {
   if (left === undefined || right === undefined) return left === right
   return left.turn === right.turn && left.anchorKey === right.anchorKey
-    && left.prompt === right.prompt && left.response === right.response
+    && left.prompt === right.prompt && left.response === right.response && left.user === right.user
 }
 
 /**
@@ -93,5 +93,6 @@ export function turnNavigationItem(
     anchorKey: anchor.key,
     prompt: user === undefined ? '' : promptText(user),
     response: response === undefined ? '' : responseText(response),
+    user: user !== undefined,
   }
 }

@@ -17,6 +17,10 @@ export interface TurnRailItem {
   readonly prompt: string
   /** Bounded response preview (loaded window first, outline fallback). */
   readonly response: string
+  /** Whether the turn carries human input; agent continuation rounds are false. */
+  readonly user: boolean
+  /** Whether the turn lies in the inherited prefix before the fork boundary. */
+  readonly inherited: boolean
   /** How the rail reaches the Turn. */
   readonly anchor:
     | { readonly kind: 'loaded'; readonly key: string }
@@ -32,9 +36,18 @@ const EMPTY_ITEMS: readonly TurnRailItem[] = []
  * decorative, so a malformed one degrades to `''` and the turn stays
  * navigable by number.
  */
-function outlineEntry(value: unknown): { turn: number; seq: SessionSeq; prompt: string; response: string } | undefined {
+function outlineEntry(
+  value: unknown,
+): { turn: number; seq: SessionSeq; prompt: string; response: string; user: boolean; inherited: boolean } | undefined {
   if (typeof value !== 'object' || value === null) return undefined
-  const entry = value as { turn?: unknown; seq?: unknown; prompt?: unknown; response?: unknown }
+  const entry = value as {
+    turn?: unknown
+    seq?: unknown
+    prompt?: unknown
+    response?: unknown
+    user?: unknown
+    inherited?: unknown
+  }
   if (typeof entry.turn !== 'number' || !Number.isSafeInteger(entry.turn) || entry.turn < 0) return undefined
   if (typeof entry.seq !== 'number' || !Number.isSafeInteger(entry.seq) || entry.seq < 0 || Object.is(entry.seq, -0)) return undefined
   return {
@@ -42,6 +55,12 @@ function outlineEntry(value: unknown): { turn: number; seq: SessionSeq; prompt: 
     seq: SessionSeq(entry.seq),
     prompt: typeof entry.prompt === 'string' ? entry.prompt : '',
     response: typeof entry.response === 'string' ? entry.response : '',
+    // Older outline payloads predate the flag: a non-empty prompt is the
+    // closest evidence they carry, so the rail still separates user turns.
+    user: typeof entry.user === 'boolean' ? entry.user : typeof entry.prompt === 'string' && entry.prompt !== '',
+    // Payloads that predate the fork flag carry no boundary; the rail then
+    // simply draws no separator.
+    inherited: entry.inherited === true,
   }
 }
 
@@ -72,6 +91,8 @@ export function mergeTurnRailItems(
       turn: entry.turn,
       prompt: entry.prompt,
       response: entry.response,
+      user: entry.user,
+      inherited: entry.inherited,
       anchor: { kind: 'unloaded', seq: entry.seq },
     })
   }
@@ -81,6 +102,11 @@ export function mergeTurnRailItems(
       turn: item.turn,
       prompt: item.prompt !== '' ? item.prompt : preview?.prompt ?? '',
       response: item.response !== '' ? item.response : preview?.response ?? '',
+      // A loaded window can start mid-Turn, so its own flag is evidence only
+      // when true; the outline's flag still knows the Turn was opened by a human.
+      user: item.user || preview?.user === true,
+      // Only the outline folds the seed marker, so it owns the inherited fact.
+      inherited: preview?.inherited === true,
       anchor: { kind: 'loaded', key: item.anchorKey },
     })
   }

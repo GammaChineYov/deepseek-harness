@@ -14,7 +14,10 @@
  * load. The response commits at `turn/end` from a draft of the newest
  * text-bearing assistant message; draft-only applies keep the `turns` array's
  * identity, so the identity-gated change feed pushes at most three times per
- * turn (boundary, prompt, response).
+ * turn (boundary, prompt, response). Each entry also carries `user`: whether a
+ * human-sourced `user/message` landed in the turn, so a client can separate the
+ * turns a person opened from the agent's continuation rounds without relying on
+ * a non-empty text preview.
  *
  * @module @deepseek-ai/dsh-session-turn-outline/projection
  */
@@ -63,6 +66,8 @@ const turnOutlineEntriesSchema: ZodType<readonly TurnOutlineEntry[]> = z.array(z
   seq: z.number().int().nonnegative().transform(SessionSeq),
   prompt: z.string().max(PROMPT_PREVIEW_LIMIT),
   response: z.string().max(RESPONSE_PREVIEW_LIMIT),
+  user: z.boolean(),
+  inherited: z.boolean(),
 }).strict()).superRefine((turns, context) => {
   let previous = -1
   for (const entry of turns) {
@@ -84,7 +89,7 @@ const EMPTY_OUTLINE: TurnOutlineState = { turns: [], draft: '' }
 /** The `turnOutline` unit registered on `ctx.sessionProjections` (exported for the unit spec). */
 export const turnOutlineProjectionDefinition = {
   key: 'turnOutline',
-  stateVersion: 2,
+  stateVersion: 4,
   stateSchema: turnOutlineStateSchema,
   init: () => EMPTY_OUTLINE,
   apply: (state, event) => {
@@ -99,20 +104,33 @@ export const turnOutlineProjectionDefinition = {
         // standing entry.
         if (last !== undefined && event.data.turn <= last.turn) return state
         return {
-          turns: [...state.turns, { turn: event.data.turn, seq: event.seq, prompt: '', response: '' }],
+          turns: [...state.turns, {
+            turn: event.data.turn, seq: event.seq, prompt: '', response: '', user: false, inherited: false,
+          }],
           draft: '',
         }
       }
       case 'user/message': {
         // Only the newest turn can still be waiting for its opening human
         // prompt; later human messages in the same turn (steering) keep the
-        // first preview.
+        // first preview. The `user` flag still commits on the first human
+        // message even when it carries no text (an attachment-only prompt), so
+        // a rail can color that turn without inventing a preview.
         if (event.data.source.kind !== 'user') return state
         const last = state.turns.at(-1)
-        if (last === undefined || last.prompt !== '') return state
-        const prompt = preview(event.data.content, PROMPT_PREVIEW_LIMIT)
-        if (prompt === '') return state
-        return { turns: [...state.turns.slice(0, -1), { ...last, prompt }], draft: state.draft }
+        if (last === undefined) return state
+        const prompt = last.prompt !== '' ? last.prompt : preview(event.data.content, PROMPT_PREVIEW_LIMIT)
+        if (last.user && prompt === last.prompt) return state
+        return { turns: [...state.turns.slice(0, -1), { ...last, prompt, user: true }], draft: state.draft }
+      }
+      case 'session/end-seed': {
+        // A tagged seed marker cuts the log into an inherited prefix and the
+        // work this Session did itself. Rewriting the entries the marker covers
+        // (the ones already folded) is a one-time per marker, and later markers
+        // — a fork of a fork — simply extend the prefix.
+        if (event.data.inherited !== true) return state
+        if (state.turns.every(entry => entry.inherited)) return state
+        return { ...state, turns: state.turns.map(entry => ({ ...entry, inherited: true })) }
       }
       case 'assistant/message': {
         // Newest text-bearing message wins; the buffer commits at turn/end.

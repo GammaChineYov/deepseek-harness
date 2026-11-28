@@ -67,6 +67,7 @@ describe('Markdown implementation registration', () => {
       <SessionProvider session={reference}>
         {renderSlot('sidebar.right.tab.document', {
           resourceAddress: 'dsh-resource://file/session/markdown-registration/notes.md',
+          absolutePath: '/work/notes.md',
           content: { kind: 'text', text: '# Notes\n\n```ts\nconst value = 1\n```\n\n![diagram](images/a.png)', pages: [], eof: true },
           wrap: false,
           scrollportRef: vi.fn(),

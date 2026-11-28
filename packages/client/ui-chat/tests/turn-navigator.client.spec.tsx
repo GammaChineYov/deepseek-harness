@@ -12,6 +12,7 @@ import { installTurnNavigatorObserver } from './turn-navigator-fixture.ts'
 
 afterEach(() => {
   cleanup()
+  localStorage.clear()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
@@ -20,6 +21,8 @@ const items: readonly TurnRailItem[] = Array.from({ length: 1_000 }, (_, index) 
   turn: index + 1,
   prompt: `prompt ${String(index + 1)}`,
   response: '',
+  user: index % 3 === 0,
+  inherited: false,
   anchor: { kind: 'loaded', key: `turn:${String(index + 1)}` },
 }))
 const t = makeTranslate(zh, commonZh)
@@ -83,9 +86,75 @@ describe('TurnNavigator', () => {
     expect(first.isConnected).toBe(true)
     expect(view.getByRole('button', { name: '跳转到第 900 轮' })).toBeTruthy()
     fireEvent.pointerMove(view.getByRole('button', { name: '跳转到第 900 轮' }))
-    expect(view.getByRole('tooltip').textContent).toBe('prompt 900')
+    expect(view.getByRole('tooltip').textContent).toBe('第 900 轮prompt 900')
     act(() => { first.blur() })
     expect(first.isConnected).toBe(false)
+  })
+
+  it('drops continuation marks without moving the human turns off their slots', async () => {
+    installTurnNavigatorObserver()
+    const ref = createRef<TurnNavigatorHandle>()
+    const mixed: readonly TurnRailItem[] = [
+      { turn: 1, prompt: 'opened by a human', response: '', user: true, inherited: false, anchor: { kind: 'loaded', key: 'turn:1' } },
+      { turn: 2, prompt: '', response: 'continuation round', user: false, inherited: false, anchor: { kind: 'loaded', key: 'turn:2' } },
+      { turn: 3, prompt: 'steered by a human', response: '', user: true, inherited: false, anchor: { kind: 'loaded', key: 'turn:3' } },
+    ]
+    const view = render(<TurnNavigator ref={ref} items={mixed} activeTurn={1} busyTurn={null} onNavigate={vi.fn()} t={t} />)
+    const toggle = await view.findByRole('button', { name: '只显示带用户输入的轮次' })
+    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+    expect(view.getByRole('button', { name: '跳转到第 2 轮' })).toBeTruthy()
+
+    fireEvent.click(toggle)
+    expect(view.queryByRole('button', { name: '跳转到第 2 轮' })).toBeNull()
+    expect(view.getByRole('button', { name: '跳转到第 1 轮' })).toBeTruthy()
+    expect(view.getByRole('button', { name: '跳转到第 3 轮' })).toBeTruthy()
+    expect(toggle.getAttribute('aria-pressed')).toBe('true')
+    expect(toggle.getAttribute('aria-label')).toBe('显示全部轮次')
+    expect(localStorage.getItem('dsh.turn-navigation.user-only')).toBe('1')
+
+    // The turn the reader is standing on keeps its mark even without human input.
+    await act(async () => { view.rerender(
+      <TurnNavigator ref={ref} items={mixed} activeTurn={2} busyTurn={null} onNavigate={vi.fn()} t={t} />,
+    ) })
+    expect(view.getByRole('button', { name: '跳转到第 2 轮' })).toBeTruthy()
+
+    fireEvent.click(toggle)
+    expect(view.getByRole('button', { name: '跳转到第 2 轮' })).toBeTruthy()
+    expect(localStorage.getItem('dsh.turn-navigation.user-only')).toBe('0')
+  })
+
+  it('keeps every slot addressable while the filter hides continuation marks', async () => {
+    installTurnNavigatorObserver()
+    const ref = createRef<TurnNavigatorHandle>()
+    const view = render(<TurnNavigator ref={ref} items={items} activeTurn={1} busyTurn={null} onNavigate={vi.fn()} t={t} />)
+    const toggle = await view.findByRole('button', { name: '只显示带用户输入的轮次' })
+    fireEvent.click(toggle)
+    // Turn 500 is a continuation turn (every third turn is human): its mark is
+    // gone, yet its ladder slot is unchanged, so the rail still centers there.
+    expect(view.queryByRole('button', { name: '跳转到第 500 轮' })).toBeNull()
+    const scroller = view.getByRole('navigation').firstElementChild as HTMLElement
+    await act(async () => { ref.current?.scrollToTurn(500) })
+    expect(scroller.scrollTop).toBe(4_846)
+  })
+
+  it('draws the fork boundary on the first own turn and keeps it while filtering', async () => {
+    installTurnNavigatorObserver()
+    localStorage.setItem('dsh.turn-navigation.user-only', '1')
+    const mixed: readonly TurnRailItem[] = [
+      { turn: 1, prompt: 'inherited ask', response: '', user: true, inherited: true, anchor: { kind: 'loaded', key: 'turn:1' } },
+      { turn: 2, prompt: '', response: 'inherited round', user: false, inherited: true, anchor: { kind: 'loaded', key: 'turn:2' } },
+      { turn: 3, prompt: '', response: 'own round', user: false, inherited: false, anchor: { kind: 'loaded', key: 'turn:3' } },
+      { turn: 4, prompt: 'own ask', response: '', user: true, inherited: false, anchor: { kind: 'loaded', key: 'turn:4' } },
+    ]
+    const view = render(<TurnNavigator items={mixed} activeTurn={4} busyTurn={null} onNavigate={vi.fn()} t={t} />)
+    const boundary = await view.findByRole('button', { name: '跳转到第 3 轮' })
+    expect(boundary.getAttribute('data-fork-boundary')).toBe('')
+    expect(view.getByRole('button', { name: '跳转到第 1 轮' }).getAttribute('data-fork-boundary')).toBeNull()
+    // Turn 3 is a continuation round, so the filter would drop its tick — the
+    // boundary keeps it painted, because the separator lives on that slot.
+    expect(view.queryByRole('button', { name: '跳转到第 2 轮' })).toBeNull()
+    expect(view.getByRole('button', { name: '跳转到第 3 轮' })).toBeTruthy()
+    localStorage.clear()
   })
 
   it('keeps active marks inside the safe band still and centers only after crossing either edge', async () => {
@@ -130,12 +199,12 @@ describe('TurnNavigator', () => {
     fireEvent.pointerEnter(nav)
     fireEvent.pointerEnter(twentieth)
     fireEvent.pointerMove(twentieth)
-    expect(view.getByRole('tooltip').textContent).toBe('prompt 20')
+    expect(view.getByRole('tooltip').textContent).toBe('第 20 轮prompt 20')
 
     scroller.scrollTop = 100
     fireEvent.scroll(scroller)
     fireEvent.pointerEnter(view.getByRole('button', { name: '跳转到第 30 轮' }))
-    expect(view.getByRole('tooltip').textContent).toBe('prompt 20')
+    expect(view.getByRole('tooltip').textContent).toBe('第 20 轮prompt 20')
 
     const focused = view.getByRole('button', { name: '跳转到第 21 轮' })
     act(() => { focused.focus() })
@@ -145,11 +214,11 @@ describe('TurnNavigator', () => {
     const underPointer = view.getByRole('button', { name: '跳转到第 70 轮' })
     fireEvent.pointerEnter(underPointer)
     expect(document.activeElement).toBe(focused)
-    expect(view.getByRole('tooltip').textContent).toBe('prompt 21')
+    expect(view.getByRole('tooltip').textContent).toBe('第 21 轮prompt 21')
     expect(focused.getAttribute('aria-describedby')).toBe(previewId)
 
     fireEvent.pointerMove(underPointer)
-    expect(view.getByRole('tooltip').textContent).toBe('prompt 70')
+    expect(view.getByRole('tooltip').textContent).toBe('第 70 轮prompt 70')
     expect(underPointer.getAttribute('aria-describedby')).toBe(previewId)
   })
 })

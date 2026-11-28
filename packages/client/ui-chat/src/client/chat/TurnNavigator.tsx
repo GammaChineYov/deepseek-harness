@@ -4,6 +4,7 @@ import {
   type CSSProperties, type ForwardedRef,
 } from 'react'
 import { defaultRangeExtractor, elementScroll, observeElementOffset, useVirtualizer, type Range } from '@tanstack/react-virtual'
+import { IconUserOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ChatViewSlotProps } from '../contract/slots.ts'
 import type { TurnRailItem } from './turn-rail-items.ts'
 import css from './TurnNavigator.module.css'
@@ -31,6 +32,17 @@ const TURN_SPACING_PX = 10
 const RAIL_INSET_PX = 6
 /** Fade band the mask reserves at a scrollable end. */
 const FADE_PX = 24
+/** Persisted filter choice: only the turns a human opened stay on the rail. */
+const USER_ONLY_STORAGE_KEY = 'dsh.turn-navigation.user-only'
+
+/** Persisted user-only filter; a blocked storage API degrades to the unfiltered rail. */
+function preferredUserOnly(): boolean {
+  try {
+    return localStorage.getItem(USER_ONLY_STORAGE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
 
 function preferredScrollBehavior(): 'auto' | 'smooth' {
   return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -43,6 +55,8 @@ interface TurnMarkProps extends Pick<TurnNavigatorProps, 'onNavigate' | 't'> {
   readonly index: number
   readonly active: boolean
   readonly busy: boolean
+  /** First turn this Session logged itself: the fork boundary sits on its slot. */
+  readonly boundary: boolean
   readonly previewId: string | undefined
   readonly registerElement: (element: HTMLButtonElement | null) => void
   readonly onPreview: (turn: number | null) => void
@@ -50,9 +64,11 @@ interface TurnMarkProps extends Pick<TurnNavigatorProps, 'onNavigate' | 't'> {
 }
 
 const TurnMark = memo(function TurnMark({
-  item, index, active, busy, previewId, registerElement, onNavigate, onPreview, onFocusChange, t,
+  item, index, active, busy, boundary, previewId, registerElement, onNavigate, onPreview, onFocusChange, t,
 }: TurnMarkProps) {
   const classes = [css.mark]
+  if (item.user) classes.push(css.markUser)
+  if (boundary) classes.push(css.markBoundary)
   if (item.anchor.kind === 'unloaded') classes.push(css.markUnloaded)
   if (active) classes.push(css.markActive)
   else if (previewId !== undefined) classes.push(css.markPreview)
@@ -61,6 +77,7 @@ const TurnMark = memo(function TurnMark({
     <button
       ref={registerElement}
       data-index={index}
+      data-fork-boundary={boundary ? '' : undefined}
       type="button"
       className={classes.join(' ')}
       aria-label={t(
@@ -84,6 +101,7 @@ function TurnNavigatorRail(
 ) {
   const [previewTurn, setPreviewTurn] = useState<number | null>(null)
   const [focusedTurn, setFocusedTurn] = useState<number | null>(null)
+  const [onlyTurnsWithUserInput, setOnlyTurnsWithUserInput] = useState(preferredUserOnly)
   const scrollerRef = useRef<HTMLDivElement | null>(null)
   const initialization = useRef({
     placed: false,
@@ -94,15 +112,43 @@ function TurnNavigatorRail(
   /** While the pointer works the rail, follow must not move it under the hand. */
   const pointerInsideRef = useRef(false)
   const previewId = useId()
+  // The ladder is the full turn list in both filter states: a turn keeps its
+  // slot (and its number) whether or not the filter paints its mark, so toggling
+  // never re-letters the rail's positions.
   const turnIndexes = useMemo(() => {
     const indexes = new Map<number, number>()
     items.forEach((item, index) => { indexes.set(item.turn, index) })
     return indexes
   }, [items])
+  const toggleUserOnly = useCallback(() => {
+    setOnlyTurnsWithUserInput((current) => {
+      const next = !current
+      try {
+        localStorage.setItem(USER_ONLY_STORAGE_KEY, next ? '1' : '0')
+      } catch {
+        // Storage unavailable: the choice still applies for this mount.
+      }
+      return next
+    })
+  }, [])
   const activeIndex = activeTurn === null ? undefined : turnIndexes.get(activeTurn)
   useLayoutEffect(() => { initialization.current.index = activeIndex ?? 0 }, [activeIndex])
   const focusedIndex = focusedTurn === null ? undefined : turnIndexes.get(focusedTurn)
   const previewIndex = previewTurn === null ? undefined : turnIndexes.get(previewTurn)
+  // The turn that opens the Session's own work after an inherited prefix. Its
+  // mark doubles as the ladder's fork separator, so it always stays painted.
+  const boundaryTurn = useMemo(() => {
+    for (let index = 1; index < items.length; index++) {
+      if (items[index]?.inherited === false && items[index - 1]?.inherited === true) return items[index]?.turn
+    }
+    return undefined
+  }, [items])
+  // Painted marks: the filter drops the picture of a continuation turn, not its
+  // slot. The active, busy, and fork-boundary turns stay painted so the reader
+  // keeps its anchor.
+  const paintsMark = useCallback((item: TurnRailItem): boolean => !onlyTurnsWithUserInput
+    || item.user || item.turn === activeTurn || item.turn === busyTurn || item.turn === boundaryTurn,
+  [onlyTurnsWithUserInput, activeTurn, busyTurn, boundaryTurn])
   const onFocusChange = useCallback((turn: number | null) => {
     setFocusedTurn(turn)
     setPreviewTurn(turn)
@@ -245,7 +291,7 @@ function TurnNavigatorRail(
           <div ref={virtualizer.containerRef} className={css.marks}>
             {virtualItems.map(({ index, key }) => {
               const item = items[index]
-              if (item === undefined) return null
+              if (item === undefined || !paintsMark(item)) return null
               return (
                 <TurnMark
                   key={key}
@@ -253,6 +299,7 @@ function TurnNavigatorRail(
                   index={index}
                   active={item.turn === activeTurn}
                   busy={item.turn === busyTurn}
+                  boundary={item.turn === boundaryTurn}
                   previewId={item.turn === previewTurn ? previewId : undefined}
                   registerElement={virtualizer.measureElement}
                   onNavigate={onNavigate}
@@ -264,6 +311,20 @@ function TurnNavigatorRail(
             })}
           </div>
         </div>
+        <button
+          type="button"
+          className={onlyTurnsWithUserInput ? `${css.railTool} ${css.railToolOn}` : css.railTool}
+          aria-pressed={onlyTurnsWithUserInput}
+          aria-label={t(onlyTurnsWithUserInput
+            ? 'chat.turnNavigation.showAllTurns'
+            : 'chat.turnNavigation.onlyUserTurns')}
+          title={t(onlyTurnsWithUserInput
+            ? 'chat.turnNavigation.showAllTurns'
+            : 'chat.turnNavigation.onlyUserTurns')}
+          onClick={toggleUserOnly}
+        >
+          <IconUserOutlineRegular size={12} />
+        </button>
         {preview !== undefined && previewPosition !== undefined && (
           <div
             id={previewId}
@@ -273,9 +334,12 @@ function TurnNavigatorRail(
               '--turn-preview-center': `${String(previewPosition.start + previewPosition.size / 2 - scrollTop)}px`,
             } as CSSProperties}
           >
-            <div className={css.previewPrompt}>
-              {preview.prompt || t('chat.turnNavigation.turn', { turn: preview.turn })}
-            </div>
+            <div className={css.previewTurn}>{t('chat.turnNavigation.turn', { turn: preview.turn })}</div>
+            {preview.prompt !== '' && (
+              <div className={preview.user ? `${css.previewPrompt} ${css.previewPromptUser}` : css.previewPrompt}>
+                {preview.prompt}
+              </div>
+            )}
             {preview.response !== '' && <div className={css.previewResponse}>{preview.response}</div>}
           </div>
         )}
