@@ -46,6 +46,11 @@ function preferredUserOnly(): boolean {
   }
 }
 
+/** Prompt size as a clamped whole percentage of the route capacity. */
+function percentOf(tokens: number, contextWindow: number): string {
+  return String(Math.min(100, Math.max(1, Math.round(tokens / contextWindow * 100))))
+}
+
 function preferredScrollBehavior(): 'auto' | 'smooth' {
   return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
     ? 'auto'
@@ -347,8 +352,10 @@ function TurnNavigatorRail(
               {preview.contextTokens !== undefined && contextWindow !== undefined && contextWindow > 0 && (
                 <span className={css.previewContext} data-turn-preview-context="">
                   {t('chat.turnNavigation.contextPercent', {
-                    percent: String(Math.min(100, Math.max(1, Math.round(preview.contextTokens / contextWindow * 100)))),
+                    percent: percentOf(preview.contextTokens, contextWindow),
                   })}
+                  {preview.compactedTokens !== undefined && preview.compactedTokens !== preview.contextTokens
+                    && ` → ${percentOf(preview.compactedTokens, contextWindow)}`}
                 </span>
               )}
             </div>

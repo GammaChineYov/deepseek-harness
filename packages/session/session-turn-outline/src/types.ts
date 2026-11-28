@@ -43,6 +43,12 @@ export interface TurnOutlineEntry {
    */
   readonly contextTokens?: number | undefined
   /**
+   * Prompt-side context of the first request that ran after this turn's
+   * compaction — the size the ladder dropped to. Absent when the turn had no
+   * compaction, or when nothing followed it before the turn ended.
+   */
+  readonly compactedTokens?: number | undefined
+  /**
    * Whether the OFFICIAL compaction completed inside this turn — the rail draws
    * its compression divider here. Keyed on the `compact-checkpoint` replacement
    * message, so an alternative engine's own in-place passes (which log the same
@@ -65,6 +71,10 @@ export interface TurnOutlineState {
   readonly draft: string
   /** Prompt-side context of the newest settled assistant message of the open turn. */
   readonly draftContextTokens?: number | undefined
+  /** The open turn logged an official compaction checkpoint. */
+  readonly draftCompacted?: boolean | undefined
+  /** Prompt size of the first request after that checkpoint. */
+  readonly draftCompactedTokens?: number | undefined
 }
 
 declare module '@deepseek-ai/dsh-session-projection/types' {

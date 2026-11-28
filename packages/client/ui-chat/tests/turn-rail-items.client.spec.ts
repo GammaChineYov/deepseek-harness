@@ -10,7 +10,7 @@ function loadedItem(
   response = `r${String(turn)}`,
   user = true,
 ): TurnNavigationItem {
-  return { turn, anchorKey: `anchor-${String(turn)}`, prompt, response, user, compacted: false }
+  return { turn, anchorKey: `anchor-${String(turn)}`, prompt, response, user }
 }
 
 describe('mergeTurnRailItems', () => {

@@ -23,8 +23,10 @@ export interface TurnRailItem {
   readonly inherited: boolean
   /** Whether a compaction completed inside the turn; its slot draws a divider. */
   readonly compacted: boolean
-  /** Prompt-side context of the turn's newest settled request; absent until one reports usage. */
+  /** Peak prompt-side context the turn ran; absent until a request reports usage. */
   readonly contextTokens?: number | undefined
+  /** Prompt-side context of the first request after this turn's compaction. */
+  readonly compactedTokens?: number | undefined
   /** How the rail reaches the Turn. */
   readonly anchor:
     | { readonly kind: 'loaded'; readonly key: string }
@@ -51,6 +53,7 @@ function outlineEntry(
   inherited: boolean
   compacted: boolean
   contextTokens?: number | undefined
+  compactedTokens?: number | undefined
 } | undefined {
   if (typeof value !== 'object' || value === null) return undefined
   const entry = value as {
@@ -62,6 +65,7 @@ function outlineEntry(
     inherited?: unknown
     compacted?: unknown
     contextTokens?: unknown
+    compactedTokens?: unknown
   }
   if (typeof entry.turn !== 'number' || !Number.isSafeInteger(entry.turn) || entry.turn < 0) return undefined
   if (typeof entry.seq !== 'number' || !Number.isSafeInteger(entry.seq) || entry.seq < 0 || Object.is(entry.seq, -0)) return undefined
@@ -81,6 +85,9 @@ function outlineEntry(
     // Payloads that predate the meter carry no sample; the card then shows none.
     ...typeof entry.contextTokens === 'number' && Number.isSafeInteger(entry.contextTokens) && entry.contextTokens >= 0
       ? { contextTokens: entry.contextTokens }
+      : {},
+    ...typeof entry.compactedTokens === 'number' && Number.isSafeInteger(entry.compactedTokens) && entry.compactedTokens >= 0
+      ? { compactedTokens: entry.compactedTokens }
       : {},
   }
 }
@@ -116,6 +123,7 @@ export function mergeTurnRailItems(
       inherited: entry.inherited,
       compacted: entry.compacted,
       contextTokens: entry.contextTokens,
+      compactedTokens: entry.compactedTokens,
       anchor: { kind: 'unloaded', seq: entry.seq },
     })
   }
@@ -130,10 +138,13 @@ export function mergeTurnRailItems(
       user: item.user || preview?.user === true,
       // Only the outline folds the seed marker, so it owns the inherited fact.
       inherited: preview?.inherited === true,
-      // Loaded nodes know their own compactions; the outline covers the window's past.
-      compacted: item.compacted || preview?.compacted === true,
+      // Only the outline folds the official checkpoint source: a loaded
+      // transcript may also carry another engine's replacement, and the rail
+      // must not read those as official compactions.
+      compacted: preview?.compacted === true,
       // Only the outline folds provider usage, so it owns the sample.
       contextTokens: preview?.contextTokens,
+      compactedTokens: preview?.compactedTokens,
       anchor: { kind: 'loaded', key: item.anchorKey },
     })
   }

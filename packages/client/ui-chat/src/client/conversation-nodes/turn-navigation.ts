@@ -67,7 +67,6 @@ export function sameTurnNavigationItem(
   if (left === undefined || right === undefined) return left === right
   return left.turn === right.turn && left.anchorKey === right.anchorKey
     && left.prompt === right.prompt && left.response === right.response && left.user === right.user
-    && left.compacted === right.compacted
 }
 
 /**
@@ -95,6 +94,5 @@ export function turnNavigationItem(
     prompt: user === undefined ? '' : promptText(user),
     response: response === undefined ? '' : responseText(response),
     user: user !== undefined,
-    compacted: loaded.some(node => node.kind === 'compaction'),
   }
 }

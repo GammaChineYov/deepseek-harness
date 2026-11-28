@@ -73,7 +73,7 @@ describe('turn outline projection unit', () => {
     const { ctx, session } = await harness(true)
     expect(outlineOf(ctx, session)).toEqual([])
     expect(ctx.sessionProjections.checkpoint(session).turnOutline)
-      .toEqual({ ver: 7, seq: -1, val: { turns: [], draft: '' } })
+      .toEqual({ ver: 8, seq: -1, val: { turns: [], draft: '' } })
   })
 
   it('folds each turn with its boundary seq, first prompt, and turn-end response', async () => {
@@ -158,10 +158,51 @@ describe('turn outline projection unit', () => {
     // An alternative engine's in-place pass logs the same lifecycle but replaces
     // through `spine-checkpoint`; the rail must stay unmarked for it.
     expect(def.apply(base, checkpoint('spine-checkpoint'))).toBe(base)
-    const marked = def.apply(base, checkpoint('compact-checkpoint'))
+    const pending = def.apply(base, checkpoint('compact-checkpoint'))
+    // The marker commits with the turn: the entry carries the peak size and the
+    // size the ladder dropped to, so a streaming turn still pushes once.
+    expect(pending.turns[0]?.compacted).toBe(false)
+    const end = {
+      type: 'turn/end', seq: SessionSeq(9), time: 0, data: { turn: 1, reason: { kind: 'completed' } },
+    } as unknown as SessionEvent
+    const marked = def.apply(pending, end)
     expect(marked.turns[0]?.compacted).toBe(true)
-    // A second checkpoint in the same turn changes nothing further.
-    expect(def.apply(marked, checkpoint('compact-checkpoint'))).toBe(marked)
+    // Nothing left to commit on a second end for the same turn.
+    expect(def.apply({ ...marked, draftCompacted: true }, end).turns).toBe(marked.turns)
+  })
+
+  it('keeps the peak prompt and the post-compaction size when a turn compresses', async () => {
+    const { ctx, session } = await harness(true)
+    session.append('turn/start', { turn: 1 })
+    appendPrompt(session, 'go')
+    const large = { inputTokens: 180_000, outputTokens: 10, totalTokens: 180_010, cacheReadTokens: 40_000, cacheWriteTokens: 0 }
+    session.append('assistant/message', {
+      stream: [], turn: 1, step: 1, usage: large,
+      message: createAssistantMessage({
+        content: [{ type: 'text', text: 'before compaction' }],
+        source: { provider: 'deepseek-official', model: 'deepseek-v4-flash' },
+      }),
+    }, { surfaceOp: 'append' })
+    session.append('user/message', createUserMessage({
+      content: [{ type: 'text', text: 'summary' }],
+      // The engine's own source kind, outside this package's MessageSource map.
+      source: { kind: 'compact-checkpoint' } as never,
+    }), { surfaceOp: 'append' })
+    session.append('assistant/message', {
+      stream: [], turn: 1, step: 2,
+      usage: { inputTokens: 30_000, outputTokens: 10, totalTokens: 30_010, cacheReadTokens: 4_000, cacheWriteTokens: 0 },
+      message: createAssistantMessage({
+        content: [{ type: 'text', text: 'after compaction' }],
+        source: { provider: 'deepseek-official', model: 'deepseek-v4-flash' },
+      }),
+    }, { surfaceOp: 'append' })
+    endTurn(session, 1)
+    const entry = outlineOf(ctx, session)[0]
+    expect(entry?.compacted).toBe(true)
+    // Peak prompt (180k + 40k cache) stays the turn's reading; the first request
+    // after the checkpoint reports what the ladder dropped to (30k + 4k).
+    expect(entry?.contextTokens).toBe(220_000)
+    expect(entry?.compactedTokens).toBe(34_000)
   })
 
   it('flags the turns a seeded Session inherited and leaves later turns unmarked', async () => {

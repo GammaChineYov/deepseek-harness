@@ -71,6 +71,7 @@ const turnOutlineEntriesSchema: ZodType<readonly TurnOutlineEntry[]> = z.array(z
   inherited: z.boolean(),
   compacted: z.boolean(),
   contextTokens: z.number().int().nonnegative().optional(),
+  compactedTokens: z.number().int().nonnegative().optional(),
 }).strict()).superRefine((turns, context) => {
   let previous = -1
   for (const entry of turns) {
@@ -85,8 +86,12 @@ const turnOutlineEntriesSchema: ZodType<readonly TurnOutlineEntry[]> = z.array(z
 const turnOutlineStateSchema: ZodType<TurnOutlineState> = z.object({
   turns: turnOutlineEntriesSchema,
   draft: z.string().max(RESPONSE_PREVIEW_LIMIT),
-  /** Prompt-side context of the newest settled assistant message of the open turn. */
+  /** Peak prompt-side context of the open turn; the largest request it ran. */
   draftContextTokens: z.number().int().nonnegative().optional(),
+  /** The open turn logged an official compaction checkpoint. */
+  draftCompacted: z.boolean().optional(),
+  /** Prompt size of the first request after that checkpoint. */
+  draftCompactedTokens: z.number().int().nonnegative().optional(),
 }).strict()
 
 const EMPTY_OUTLINE: TurnOutlineState = { turns: [], draft: '' }
@@ -94,7 +99,7 @@ const EMPTY_OUTLINE: TurnOutlineState = { turns: [], draft: '' }
 /** The `turnOutline` unit registered on `ctx.sessionProjections` (exported for the unit spec). */
 export const turnOutlineProjectionDefinition = {
   key: 'turnOutline',
-  stateVersion: 7,
+  stateVersion: 8,
   stateSchema: turnOutlineStateSchema,
   init: () => EMPTY_OUTLINE,
   apply: (state, event) => {
@@ -128,9 +133,10 @@ export const turnOutlineProjectionDefinition = {
         // without taking a dependency on that engine's event augmentation.
         const sourceKind: string = event.data.source.kind
         if (sourceKind === 'compact-checkpoint') {
-          const last = state.turns.at(-1)
-          if (last === undefined || last.compacted) return state
-          return { ...state, turns: [...state.turns.slice(0, -1), { ...last, compacted: true }] }
+          // Defer both markers to turn/end: the committed entry then carries the
+          // peak size and the size the ladder dropped to, and a stream of
+          // checkpoints inside one turn still pushes once.
+          return state.draftCompacted === true ? state : { ...state, draftCompacted: true }
         }
         // Only the newest turn can still be waiting for its opening human
         // prompt; later human messages in the same turn (steering) keep the
@@ -163,27 +169,47 @@ export const turnOutlineProjectionDefinition = {
         const contextTokens = usage === undefined
           ? undefined
           : usage.inputTokens + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0)
-        const tokensChanged = contextTokens !== undefined && contextTokens !== state.draftContextTokens
-        if ((draft === '' || draft === state.draft) && !tokensChanged) return state
+        // The turn's reading is its PEAK prompt: a compaction inside the turn
+        // shrinks later requests, and the size the reader came for is the one
+        // that crossed the threshold. The first post-checkpoint sample is kept
+        // beside it as the size the ladder dropped to.
+        const peak = contextTokens === undefined
+          ? state.draftContextTokens
+          : Math.max(state.draftContextTokens ?? 0, contextTokens)
+        const afterCompaction = state.draftCompacted === true && state.draftCompactedTokens === undefined
+          ? contextTokens
+          : state.draftCompactedTokens
+        const changed = peak !== state.draftContextTokens || afterCompaction !== state.draftCompactedTokens
+        if ((draft === '' || draft === state.draft) && !changed) return state
         return {
           turns: state.turns,
           draft: draft === '' ? state.draft : draft,
-          ...contextTokens === undefined ? {} : { draftContextTokens: contextTokens },
+          ...peak === undefined ? {} : { draftContextTokens: peak },
+          ...state.draftCompacted === true ? { draftCompacted: true } : {},
+          ...afterCompaction === undefined ? {} : { draftCompactedTokens: afterCompaction },
         }
       }
       case 'turn/end': {
         const last = state.turns.at(-1)
         const response = state.draft
         const contextTokens = state.draftContextTokens
+        const compacted = state.draftCompacted === true
+        const compactedTokens = state.draftCompactedTokens
         if (last === undefined) return { turns: state.turns, draft: '' }
         const responseChanged = response !== '' && last.response !== response
         const tokensChanged = contextTokens !== undefined && last.contextTokens !== contextTokens
-        if (!responseChanged && !tokensChanged) return { turns: state.turns, draft: '' }
+        const markerChanged = compacted && last.compacted !== true
+        const afterChanged = compactedTokens !== undefined && last.compactedTokens !== compactedTokens
+        if (!responseChanged && !tokensChanged && !markerChanged && !afterChanged) {
+          return { turns: state.turns, draft: '' }
+        }
         return {
           turns: [...state.turns.slice(0, -1), {
             ...last,
             ...responseChanged ? { response } : {},
             ...tokensChanged ? { contextTokens } : {},
+            ...markerChanged ? { compacted: true } : {},
+            ...afterChanged ? { compactedTokens } : {},
           }],
           draft: '',
         }
