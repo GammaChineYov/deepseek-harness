@@ -389,8 +389,8 @@ export function TextPreview({
           <LoadingIndicator label={t('loading')} />
         )}
         {content !== undefined && renderSlot('sidebar.right.tab.document', {
-          resourceAddress: tab.contentId, content, wrap: state.wrap, scrollportRef: bindScrollport,
-          addResource: add, setResources: set,
+          resourceAddress: tab.contentId, absolutePath: displayPath, content, wrap: state.wrap,
+          scrollportRef: bindScrollport, addResource: add, setResources: set,
         }, {
           entryKey: selected.id, hookContext: useTabInfo,
           fallback: <p className={css.statusLine}>{t('rendererUnavailable', { name: selected.title() })}</p>,

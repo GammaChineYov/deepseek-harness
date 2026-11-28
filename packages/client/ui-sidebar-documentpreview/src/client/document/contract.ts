@@ -37,6 +37,12 @@ export interface DocumentBodyOwner {
   readonly setResources: (addresses: readonly string[]) => void
   /** Original file address, also readable through the standard useResource hook. */
   readonly resourceAddress: string
+  /**
+   * Absolute path on the Host (or the deployment's own spelling of it) once metadata resolves.
+   * Renderers that stream the file through the authenticated file route need it: the route
+   * accepts absolute paths only, and the address may be workspace-relative.
+   */
+  readonly absolutePath: string
   /** Ordinary file content or a renderer-owned loading request; text accumulates until eof. */
   readonly content: DocumentContent
   /** The document toolbar's current wrapping preference. */

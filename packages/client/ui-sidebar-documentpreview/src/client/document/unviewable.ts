@@ -8,8 +8,9 @@
  */
 import { documentFileName, matchedSuffixLength } from './suffix.ts'
 const UNVIEWABLE_BINARY_EXTENSIONS: readonly string[] = [
-  // video
-  'mp4', 'mov', 'avi', 'mkv', 'webm', 'flv', 'wmv', 'm4v',
+  // video containers with no builtin player; the suffixes a browser decodes
+  // (.mp4, .m4v, .mov, .webm, .ogv) belong to the video renderer instead
+  'avi', 'mkv', 'flv', 'wmv',
   // audio
   'mp3', 'wav', 'flac', 'ogg', 'm4a', 'aac', 'wma', 'opus',
   // archives

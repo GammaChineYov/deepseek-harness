@@ -249,7 +249,7 @@ it.each(['declared', 'exception', 'foreign'] as const)('shows %s conversion fail
 it('starts no conversion when a body receives ordinary shared content', () => {
   const h = setup()
   const props = { ...h.h.props(), content: { kind: 'bytes', data: new Uint8Array() },
-    resourceAddress: ADDRESS, wrap: false, scrollportRef: vi.fn(),
+    resourceAddress: ADDRESS, absolutePath: '/work/report.docx', wrap: false, scrollportRef: vi.fn(),
     addResource: vi.fn(), setResources: vi.fn(),
     useStore: () => undefined, actions: h.office.actions, load: vi.fn(), retainTab: vi.fn(), t: makeTranslate(en),
   } as OfficeBodyProps
