@@ -347,6 +347,7 @@ describe('built-in conversation node Definitions', () => {
     expect(opening[0]?.turn).toBe(1)
     expect(opening[0]?.prompt).toBe('navigate here')
     expect(opening[0]?.response).toBe('first')
+    expect(opening[0]?.user).toBe(true)
 
     // Content-only upsert: the node keeps its key, so the rail's preview has to
     // follow the in-place update rather than the last structural publication.
