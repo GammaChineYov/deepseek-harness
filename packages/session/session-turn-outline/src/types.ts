@@ -20,8 +20,21 @@ export interface TurnOutlineEntry {
   readonly seq: SessionSeq
   /** Bounded first-human-prompt preview (one rail-card line); `''` until an eligible prompt lands. */
   readonly prompt: string
+  /**
+   * Whether a human-sourced `user/message` landed in this turn — the fact a
+   * rail colors a turn by, independent of the text preview (an attachment-only
+   * prompt keeps `prompt` `''` but still counts as user input).
+   */
+  readonly user: boolean
   /** Bounded final-response preview (up to three rail-card lines); `''` until the turn ends with assistant text. */
   readonly response: string
+  /**
+   * Whether the turn lies in the inherited prefix a seeded (forked) Session
+   * copied — everything before the latest `session/end-seed { inherited: true }`
+   * marker. Clients draw the fork boundary between this prefix and the work the
+   * Session did itself.
+   */
+  readonly inherited: boolean
 }
 
 /**
