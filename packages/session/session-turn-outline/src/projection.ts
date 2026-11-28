@@ -23,8 +23,6 @@
  */
 
 import { z } from 'zod'
-// Type-only: the compaction package's Session event map (`compaction/end`).
-import type {} from '@deepseek-ai/dsh-compaction'
 import { lastAssistantStreamChunk } from '@deepseek-ai/dsh-llm'
 import type { ZodType } from 'zod'
 import { SessionSeq, type SessionEvent } from '@deepseek-ai/dsh-session'
@@ -96,7 +94,7 @@ const EMPTY_OUTLINE: TurnOutlineState = { turns: [], draft: '' }
 /** The `turnOutline` unit registered on `ctx.sessionProjections` (exported for the unit spec). */
 export const turnOutlineProjectionDefinition = {
   key: 'turnOutline',
-  stateVersion: 6,
+  stateVersion: 7,
   stateSchema: turnOutlineStateSchema,
   init: () => EMPTY_OUTLINE,
   apply: (state, event) => {
@@ -119,6 +117,21 @@ export const turnOutlineProjectionDefinition = {
         }
       }
       case 'user/message': {
+        // Official compaction lands a `compact-checkpoint` replacement message
+        // inside the turn it compressed; that marker — not every
+        // `compaction/end` — is what the rail draws. Alternative engines log
+        // the same lifecycle events with their own checkpoint source
+        // (`spine-checkpoint`), so keying on the source keeps their per-turn
+        // passes off this rail.
+        // Widened to `string`: the checkpoint source kind belongs to whichever
+        // compaction engine logs it, so this fold matches the stable spelling
+        // without taking a dependency on that engine's event augmentation.
+        const sourceKind: string = event.data.source.kind
+        if (sourceKind === 'compact-checkpoint') {
+          const last = state.turns.at(-1)
+          if (last === undefined || last.compacted) return state
+          return { ...state, turns: [...state.turns.slice(0, -1), { ...last, compacted: true }] }
+        }
         // Only the newest turn can still be waiting for its opening human
         // prompt; later human messages in the same turn (steering) keep the
         // first preview. The `user` flag still commits on the first human
@@ -139,21 +152,6 @@ export const turnOutlineProjectionDefinition = {
         if (event.data.inherited !== true) return state
         if (state.turns.every(entry => entry.inherited)) return state
         return { ...state, turns: state.turns.map(entry => ({ ...entry, inherited: true })) }
-      }
-      case 'compaction/end': {
-        // A completed compaction is a visible event in the transcript; the rail
-        // marks the turn it happened in. `turn` is null for a manual compaction
-        // outside a turn, which lands on the newest turn instead.
-        if (event.data.error !== undefined) return state
-        const last = state.turns.at(-1)
-        if (last === undefined) return state
-        const target = event.data.turn ?? last.turn
-        const index = state.turns.findLastIndex(entry => entry.turn === target)
-        const entry = index < 0 ? undefined : state.turns[index]
-        if (entry === undefined || entry.compacted) return state
-        const turns = [...state.turns]
-        turns[index] = { ...entry, compacted: true }
-        return { ...state, turns }
       }
       case 'assistant/message': {
         // Newest text-bearing message wins; the buffer commits at turn/end, and

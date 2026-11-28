@@ -22,9 +22,6 @@
     },
     {
       "path": "../session-projection"
-    },
-    {
-      "path": "../../compaction/compaction"
     }
   ]
 }

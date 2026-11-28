@@ -73,7 +73,7 @@ describe('turn outline projection unit', () => {
     const { ctx, session } = await harness(true)
     expect(outlineOf(ctx, session)).toEqual([])
     expect(ctx.sessionProjections.checkpoint(session).turnOutline)
-      .toEqual({ ver: 6, seq: -1, val: { turns: [], draft: '' } })
+      .toEqual({ ver: 7, seq: -1, val: { turns: [], draft: '' } })
   })
 
   it('folds each turn with its boundary seq, first prompt, and turn-end response', async () => {
@@ -139,6 +139,29 @@ describe('turn outline projection unit', () => {
     expect(entry?.prompt).toHaveLength(50)
     expect(entry?.response).toMatch(/^answer r+…$/)
     expect(entry?.response).toHaveLength(120)
+  })
+
+  it('marks a turn only for the official compaction checkpoint, not another engine\'s replacement', () => {
+    const def = turnOutlineProjectionDefinition
+    const base: TurnOutlineState = {
+      turns: [{
+        turn: 1, seq: SessionSeq(0), prompt: 'p', response: '', user: true, inherited: false, compacted: false,
+      }],
+      draft: '',
+    }
+    const checkpoint = (kind: string): SessionEvent => ({
+      type: 'user/message',
+      seq: SessionSeq(4),
+      time: 0,
+      data: { content: [{ type: 'text', text: 'summary' }], source: { kind } },
+    }) as unknown as SessionEvent
+    // An alternative engine's in-place pass logs the same lifecycle but replaces
+    // through `spine-checkpoint`; the rail must stay unmarked for it.
+    expect(def.apply(base, checkpoint('spine-checkpoint'))).toBe(base)
+    const marked = def.apply(base, checkpoint('compact-checkpoint'))
+    expect(marked.turns[0]?.compacted).toBe(true)
+    // A second checkpoint in the same turn changes nothing further.
+    expect(def.apply(marked, checkpoint('compact-checkpoint'))).toBe(marked)
   })
 
   it('flags the turns a seeded Session inherited and leaves later turns unmarked', async () => {

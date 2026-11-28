@@ -43,9 +43,10 @@ export interface TurnOutlineEntry {
    */
   readonly contextTokens?: number | undefined
   /**
-   * Whether a compaction completed inside this turn — the rail draws its
-   * compression divider here. A failed attempt (`compaction/end` carrying an
-   * error) leaves it false.
+   * Whether the OFFICIAL compaction completed inside this turn — the rail draws
+   * its compression divider here. Keyed on the `compact-checkpoint` replacement
+   * message, so an alternative engine's own in-place passes (which log the same
+   * `compaction/*` lifecycle under another checkpoint source) do not mark it.
    */
   readonly compacted: boolean
 }
