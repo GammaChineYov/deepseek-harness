@@ -24,6 +24,39 @@ function lastContent(snapshot: ChatSnapshot, turn: number, skipWarning: boolean)
   return undefined
 }
 
+/**
+ * Whether a Node is conversation the branch cut must respect.
+ *
+ * The fork cuts at the Turn's own `turn/end`, so an engine replacement that
+ * lands inside the Turn — a compaction checkpoint, a notice, an injected
+ * context message — is already behind the cut and must not read as "something
+ * came after the answer". A human steering message still counts: it is input
+ * the reader wrote, and the tail is no longer the last thing they would fork
+ * around.
+ * @param node - node in the completed Turn.
+ * @returns true when the Node blocks branching from this Turn's tail.
+ */
+function blocksBranch(node: ChatNode): boolean {
+  if (node.kind === 'compaction' || node.kind === 'context') return false
+  if (node.kind === 'user') {
+    const source: unknown = node.data.source
+    return typeof source === 'object' && source !== null && 'kind' in source && source.kind === 'user'
+  }
+  return true
+}
+
+/** Last branch-blocking Node of one Turn, in anchor order, ignoring tail scaffolding. */
+function lastBranchBlocker(snapshot: ChatSnapshot, turn: number): ChatNode | undefined {
+  const keys = snapshot.locations.getTurn(turn)
+  for (let index = keys.length - 1; index >= 0; index--) {
+    const node = snapshot.nodes.get(keys[index] as string) as ChatNode | undefined
+    if (node === undefined || node.kind === 'turn-tail' || node.kind === 'turn-process'
+      || node.kind === 'turn-max-tokens') continue
+    if (blocksBranch(node)) return node
+  }
+  return undefined
+}
+
 /** Turn-local actions and feature tail over the Location index, independent of Assistant placement. */
 export const TurnTailNodeView = memo(function TurnTailNodeView({
   node, openFile, forkAt, renderSlot, t, useAccess, useChat, usePerformanceUsage,
@@ -32,7 +65,7 @@ export const TurnTailNodeView = memo(function TurnTailNodeView({
   const forkAllowed = useAccess('session/fork')
   const data = node.data
   const hasLaterChatNode = useChat(snapshot =>
-    (lastContent(snapshot, data.turn, true)?.anchorSeq ?? -1) > (data.closing?.finalNode.seq ?? data.seq))
+    (lastBranchBlocker(snapshot, data.turn)?.anchorSeq ?? -1) > (data.closing?.finalNode.seq ?? data.seq))
   const endsWithResponse = useChat((snapshot) => {
     if (snapshot.timeline.turnOrder.at(-1) !== data.turn) return false
     const last = lastContent(snapshot, data.turn, false)

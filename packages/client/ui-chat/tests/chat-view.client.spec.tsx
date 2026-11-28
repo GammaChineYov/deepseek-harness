@@ -3835,6 +3835,32 @@ describe('ChatView', () => {
     expect(separator.querySelector('[data-icon="dsw-icon-branch-outline-regular"]')).not.toBeNull()
   })
 
+  it('keeps fork available when an engine checkpoint lands after the answer', () => {
+    const base = chatSnapshotFixture({
+      nodes: [user(1, 'question'), assistant(2, 'answer')],
+      turnEnds: new Map([[1, 4]]),
+    })
+    // A checkpoint replacement (compaction or an injected notice) is already
+    // behind the Turn's own `turn/end`, so it is not content the branch loses.
+    const checkpoint: ChatNode<'compaction'> = {
+      key: 'fixture:compaction:3', id: '3', target: 'chat', kind: 'compaction',
+      anchorSeq: 3, visibility: 'visible',
+      location: { kind: 'turn', turn: base.timeline.turns.get(1)! },
+      data: {
+        kind: 'compaction', seq: 3, time: 3_000,
+        summaryEventSeq: null, shadowedItemCount: null, shadowedTokenCount: null,
+      },
+    }
+    const chat = new ChatSnapshotBuilder()
+      .replace({ nodes: [...base.nodes.values(), checkpoint], timeline: base.timeline })
+    const h = makeHarness({}, {}, chat)
+    const view = render(<h.ChatView {...h.props} />)
+    const branch = view.getByRole('button', { name: '在新对话中分支' })
+    expect(branch.getAttribute('aria-disabled')).toBeNull()
+    fireEvent.click(branch)
+    expect(h.forkAt).toHaveBeenCalled()
+  })
+
   it('disables fork when the indexed Turn has a later steering Node', () => {
     const base = chatSnapshotFixture({
       nodes: [user(1, 'question'), assistant(2, 'answer')],
