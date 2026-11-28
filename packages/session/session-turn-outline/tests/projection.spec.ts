@@ -73,7 +73,7 @@ describe('turn outline projection unit', () => {
     const { ctx, session } = await harness(true)
     expect(outlineOf(ctx, session)).toEqual([])
     expect(ctx.sessionProjections.checkpoint(session).turnOutline)
-      .toEqual({ ver: 4, seq: -1, val: { turns: [], draft: '' } })
+      .toEqual({ ver: 6, seq: -1, val: { turns: [], draft: '' } })
   })
 
   it('folds each turn with its boundary seq, first prompt, and turn-end response', async () => {
@@ -89,9 +89,9 @@ describe('turn outline projection unit', () => {
     expect(outlineOf(ctx, session)).toEqual([
       {
         turn: 1, seq: firstBoundary, prompt: 'hello world', response: 'final answer of turn one',
-        user: true, inherited: false,
+        user: true, inherited: false, compacted: false,
       },
-      { turn: 2, seq: secondBoundary, prompt: 'second prompt', response: '', user: true, inherited: false },
+      { turn: 2, seq: secondBoundary, prompt: 'second prompt', response: '', user: true, inherited: false, compacted: false },
     ])
   })
 
@@ -165,7 +165,7 @@ describe('turn outline projection unit', () => {
       source: { kind: 'test-injector', form: 'relay' },
     }), { surfaceOp: 'append' })
     expect(outlineOf(ctx, session)).toEqual([
-      { turn: 1, seq: 1, prompt: '', response: '', user: false, inherited: false },
+      { turn: 1, seq: 1, prompt: '', response: '', user: false, inherited: false, compacted: false },
     ])
   })
 
@@ -196,7 +196,7 @@ describe('turn outline projection unit', () => {
     // prompt reaches the same state).
     appendPrompt(session, ' \t  ')
     endTurn(session, 1)
-    expect(outlineOf(ctx, session)).toEqual([{ turn: 1, seq: 0, prompt: '', response: '', user: true, inherited: false }])
+    expect(outlineOf(ctx, session)).toEqual([{ turn: 1, seq: 0, prompt: '', response: '', user: true, inherited: false, compacted: false }])
   })
 
   it('bounds preview reading and keeps repeated or empty drafts quiet (fabricated envelopes)', () => {
@@ -207,7 +207,7 @@ describe('turn outline projection unit', () => {
       time: 0,
       data: { message: { content: blocks } },
     }) as unknown as SessionEvent
-    const base: TurnOutlineState = { turns: [{ turn: 1, seq: SessionSeq(0), prompt: 'p', response: '', user: true, inherited: false }], draft: '' }
+    const base: TurnOutlineState = { turns: [{ turn: 1, seq: SessionSeq(0), prompt: 'p', response: '', user: true, inherited: false, compacted: false }], draft: '' }
     // Non-text blocks are skipped; whitespace-heavy short blocks cross the raw
     // reading bound early, so the collapsed (short) draft still marks the
     // unread remainder with an ellipsis.
@@ -228,14 +228,14 @@ describe('turn outline projection unit', () => {
     } as unknown as SessionEvent
     expect(def.apply({ turns: [], draft: 'orphan' }, end)).toEqual({ turns: [], draft: '' })
     // …and a re-settled identical response keeps the entries' identity.
-    const settled: TurnOutlineState = { turns: [{ turn: 1, seq: SessionSeq(0), prompt: 'p', response: 'done', user: true, inherited: false }], draft: 'done' }
+    const settled: TurnOutlineState = { turns: [{ turn: 1, seq: SessionSeq(0), prompt: 'p', response: 'done', user: true, inherited: false, compacted: false }], draft: 'done' }
     const recommitted = def.apply(settled, end)
     expect(recommitted.turns).toBe(settled.turns)
     expect(recommitted.draft).toBe('')
   })
 
   it('skips a boundary that does not advance the turn number (fabricated envelope)', () => {
-    const state: TurnOutlineState = { turns: [{ turn: 2, seq: SessionSeq(5), prompt: 'kept', response: '', user: true, inherited: false }], draft: '' }
+    const state: TurnOutlineState = { turns: [{ turn: 2, seq: SessionSeq(5), prompt: 'kept', response: '', user: true, inherited: false, compacted: false }], draft: '' }
     const regressive = {
       type: 'turn/start',
       seq: SessionSeq(9),
@@ -250,7 +250,7 @@ describe('turn outline projection unit', () => {
     session.append('turn/start', { turn: 1 })
     appendPrompt(session, 'pre-mount prompt')
     await ctx.plugin(SessionTurnOutlinePlugin)
-    expect(outlineOf(ctx, session)).toEqual([{ turn: 1, seq: 0, prompt: 'pre-mount prompt', response: '', user: true, inherited: false }])
+    expect(outlineOf(ctx, session)).toEqual([{ turn: 1, seq: 0, prompt: 'pre-mount prompt', response: '', user: true, inherited: false, compacted: false }])
   })
 
   it('has no key without the plugin and drops it when the plugin unloads (HMR safety)', async () => {
@@ -274,8 +274,8 @@ describe('turn outline projection unit', () => {
         ...row!,
         val: {
           turns: [
-            { turn: 2, seq: 1, prompt: '', response: '', user: false, inherited: false },
-            { turn: 2, seq: 4, prompt: '', response: '', user: false, inherited: false },
+            { turn: 2, seq: 1, prompt: '', response: '', user: false, inherited: false, compacted: false },
+            { turn: 2, seq: 4, prompt: '', response: '', user: false, inherited: false, compacted: false },
           ],
           draft: '',
         },
@@ -287,8 +287,8 @@ describe('turn outline projection unit', () => {
         ...row!,
         val: {
           turns: [
-            { turn: 1, seq: 1, prompt: 'ok', response: 'done', user: true, inherited: false },
-            { turn: 2, seq: 4, prompt: '', response: '', user: false, inherited: false },
+            { turn: 1, seq: 1, prompt: 'ok', response: 'done', user: true, inherited: false, compacted: false },
+            { turn: 2, seq: 4, prompt: '', response: '', user: false, inherited: false, compacted: false },
           ],
           draft: '',
         },

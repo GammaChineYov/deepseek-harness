@@ -1514,8 +1514,8 @@ describe('ChatView', () => {
       turnEnds: new Map([[1, 3], [2, 6]]),
     })
     expect(snapshot.navigation.items()).toEqual([
-      { turn: 1, anchorKey: 'fixture:user:1', prompt: 'first prompt', response: 'first response', user: true },
-      { turn: 2, anchorKey: 'fixture:user:4', prompt: 'second prompt', response: 'second response', user: true },
+      { turn: 1, anchorKey: 'fixture:user:1', prompt: 'first prompt', response: 'first response', user: true, compacted: false },
+      { turn: 2, anchorKey: 'fixture:user:4', prompt: 'second prompt', response: 'second response', user: true, compacted: false },
     ])
     const h = makeHarness({}, {}, snapshot)
     const view = render(<h.ChatView {...h.props} />)

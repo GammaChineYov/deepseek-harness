@@ -127,6 +127,15 @@
   content: '';
 }
 
+/* The compression divider: a compaction completed in this turn. A solid line
+   sits at the slot's floor, so a fork boundary (dashed, at the ceiling) can
+   share the slot without being mistaken for it. */
+.markCompaction {
+  border-bottom: 1px solid var(--dsw-alias-label-secondary);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
 /* A turn a human opened: the resting tick carries the rail's only color, so the
    agent's continuation rounds read as the quieter ladder behind it. Same order
    rule — preview, active, and focus still win over this resting state. */
@@ -240,7 +249,23 @@
   transition: top 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.previewTurn,
+.previewTurn {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font: var(--dsw-font-xs-strong-13);
+}
+
+/* The turn's prompt size against the route capacity: the number a reader uses
+   to pick a turn from before a compaction. */
+.previewContext {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+  font: var(--dsw-font-xxs-12);
+  font-variant-numeric: tabular-nums;
+}
+
 .previewPrompt,
 .previewResponse {
   display: -webkit-box;
@@ -250,11 +275,6 @@
 
 /* The turn number is the card's identity: it stays even when a human prompt
    fills the first line, so a reader can always name the turn it looks at. */
-.previewTurn {
-  font: var(--dsw-font-xs-strong-13);
-  -webkit-line-clamp: 1;
-}
-
 .previewPrompt {
   margin-top: 4px;
   color: var(--dsw-alias-label-secondary);

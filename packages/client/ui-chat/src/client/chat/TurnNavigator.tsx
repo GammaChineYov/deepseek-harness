@@ -15,6 +15,8 @@ interface TurnNavigatorProps {
   /** Turn whose jump is still paging history in; its mark pulses. */
   readonly busyTurn: number | null
   readonly onNavigate: (item: TurnRailItem) => void
+  /** Route capacity the card quotes a turn's prompt size against; absent hides the reading. */
+  readonly contextWindow?: number | undefined
   readonly t: ChatViewSlotProps['t']
 }
 
@@ -57,6 +59,8 @@ interface TurnMarkProps extends Pick<TurnNavigatorProps, 'onNavigate' | 't'> {
   readonly busy: boolean
   /** First turn this Session logged itself: the fork boundary sits on its slot. */
   readonly boundary: boolean
+  /** A compaction completed in this turn: its slot carries the compression divider. */
+  readonly compaction: boolean
   readonly previewId: string | undefined
   readonly registerElement: (element: HTMLButtonElement | null) => void
   readonly onPreview: (turn: number | null) => void
@@ -64,11 +68,12 @@ interface TurnMarkProps extends Pick<TurnNavigatorProps, 'onNavigate' | 't'> {
 }
 
 const TurnMark = memo(function TurnMark({
-  item, index, active, busy, boundary, previewId, registerElement, onNavigate, onPreview, onFocusChange, t,
+  item, index, active, busy, boundary, compaction, previewId, registerElement, onNavigate, onPreview, onFocusChange, t,
 }: TurnMarkProps) {
   const classes = [css.mark]
   if (item.user) classes.push(css.markUser)
   if (boundary) classes.push(css.markBoundary)
+  if (compaction) classes.push(css.markCompaction)
   if (item.anchor.kind === 'unloaded') classes.push(css.markUnloaded)
   if (active) classes.push(css.markActive)
   else if (previewId !== undefined) classes.push(css.markPreview)
@@ -78,6 +83,7 @@ const TurnMark = memo(function TurnMark({
       ref={registerElement}
       data-index={index}
       data-fork-boundary={boundary ? '' : undefined}
+      data-turn-compaction={compaction ? '' : undefined}
       type="button"
       className={classes.join(' ')}
       aria-label={t(
@@ -96,7 +102,7 @@ const TurnMark = memo(function TurnMark({
 })
 
 function TurnNavigatorRail(
-  { items, activeTurn, busyTurn, onNavigate, t }: TurnNavigatorProps,
+  { items, activeTurn, busyTurn, onNavigate, contextWindow, t }: TurnNavigatorProps,
   ref: ForwardedRef<TurnNavigatorHandle>,
 ) {
   const [previewTurn, setPreviewTurn] = useState<number | null>(null)
@@ -147,7 +153,8 @@ function TurnNavigatorRail(
   // slot. The active, busy, and fork-boundary turns stay painted so the reader
   // keeps its anchor.
   const paintsMark = useCallback((item: TurnRailItem): boolean => !onlyTurnsWithUserInput
-    || item.user || item.turn === activeTurn || item.turn === busyTurn || item.turn === boundaryTurn,
+    || item.user || item.compacted || item.turn === activeTurn || item.turn === busyTurn
+    || item.turn === boundaryTurn,
   [onlyTurnsWithUserInput, activeTurn, busyTurn, boundaryTurn])
   const onFocusChange = useCallback((turn: number | null) => {
     setFocusedTurn(turn)
@@ -300,6 +307,7 @@ function TurnNavigatorRail(
                   active={item.turn === activeTurn}
                   busy={item.turn === busyTurn}
                   boundary={item.turn === boundaryTurn}
+                  compaction={item.compacted}
                   previewId={item.turn === previewTurn ? previewId : undefined}
                   registerElement={virtualizer.measureElement}
                   onNavigate={onNavigate}
@@ -334,7 +342,16 @@ function TurnNavigatorRail(
               '--turn-preview-center': `${String(previewPosition.start + previewPosition.size / 2 - scrollTop)}px`,
             } as CSSProperties}
           >
-            <div className={css.previewTurn}>{t('chat.turnNavigation.turn', { turn: preview.turn })}</div>
+            <div className={css.previewTurn}>
+              <span>{t('chat.turnNavigation.turn', { turn: preview.turn })}</span>
+              {preview.contextTokens !== undefined && contextWindow !== undefined && contextWindow > 0 && (
+                <span className={css.previewContext} data-turn-preview-context="">
+                  {t('chat.turnNavigation.contextPercent', {
+                    percent: String(Math.min(100, Math.max(1, Math.round(preview.contextTokens / contextWindow * 100)))),
+                  })}
+                </span>
+              )}
+            </div>
             {preview.prompt !== '' && (
               <div className={preview.user ? `${css.previewPrompt} ${css.previewPromptUser}` : css.previewPrompt}>
                 {preview.prompt}

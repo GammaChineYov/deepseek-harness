@@ -15,6 +15,8 @@ import { isAtOrOutside } from '../contract/group-tree.ts'
 import type { ChatFlowHookContext, ChatViewSlotProps, OpenFileOptions } from '../contract/slots.ts'
 import type { ChatSnapshot } from '../contract/snapshot.ts'
 import { markdownLabels } from '../markdown-labels.ts'
+// Type-only: merges the `contextPressure` key into SessionProjectionMap.
+import type {} from '@deepseek-ai/dsh-token-meter/client'
 import { TurnNavigator } from './TurnNavigator.tsx'
 import { ChatAside } from './ChatAside.tsx'
 import { mergeTurnRailItems } from './turn-rail-items.ts'
@@ -94,6 +96,9 @@ export function ChatView({
   // Host-computed whole-log outline; the merge is view-layer only (the
   // conversation snapshot never carries projection values).
   const turnOutline = useProjection('turnOutline')
+  // Route capacity for the rail card's per-turn context reading; the pressure
+  // projection owns it, so an assembly without the meter simply shows none.
+  const contextWindow = useProjection('contextPressure')?.contextWindow
   const railItems = useMemo(
     () => mergeTurnRailItems(turnNavigationItems, turnOutline),
     [turnNavigationItems, turnOutline],
@@ -240,6 +245,7 @@ export function ChatView({
           activeTurn={scroll.activeTurn}
           busyTurn={scroll.busyTurn}
           onNavigate={scroll.navigateToTurn}
+          contextWindow={contextWindow}
           t={t}
         />
       )}

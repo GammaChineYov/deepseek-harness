@@ -10,7 +10,7 @@ function loadedItem(
   response = `r${String(turn)}`,
   user = true,
 ): TurnNavigationItem {
-  return { turn, anchorKey: `anchor-${String(turn)}`, prompt, response, user }
+  return { turn, anchorKey: `anchor-${String(turn)}`, prompt, response, user, compacted: false }
 }
 
 describe('mergeTurnRailItems', () => {
@@ -24,8 +24,8 @@ describe('mergeTurnRailItems', () => {
       { turn: 2, seq: 9, prompt: '', response: '', user: false, inherited: false },
     ])
     expect(items).toEqual([
-      { turn: 1, prompt: 'first', response: 'first answer', user: true, inherited: false, anchor: { kind: 'unloaded', seq: 0 } },
-      { turn: 2, prompt: '', response: '', user: false, inherited: false, anchor: { kind: 'unloaded', seq: 9 } },
+      { turn: 1, prompt: 'first', response: 'first answer', user: true, inherited: false, compacted: false, anchor: { kind: 'unloaded', seq: 0 } },
+      { turn: 2, prompt: '', response: '', user: false, inherited: false, compacted: false, anchor: { kind: 'unloaded', seq: 9 } },
     ])
   })
 
@@ -39,26 +39,27 @@ describe('mergeTurnRailItems', () => {
       ],
     )
     expect(items).toEqual([
-      { turn: 1, prompt: 'one', response: 'answer one', user: true, inherited: false, anchor: { kind: 'unloaded', seq: 0 } },
+      { turn: 1, prompt: 'one', response: 'answer one', user: true, inherited: false, compacted: false, anchor: { kind: 'unloaded', seq: 0 } },
       {
         turn: 2,
         prompt: 'two from outline',
         response: 'answer two from outline',
         user: true,
         inherited: false,
+        compacted: false,
         anchor: { kind: 'loaded', key: 'anchor-2' },
       },
-      { turn: 3, prompt: 'p3', response: 'r3', user: true, inherited: false, anchor: { kind: 'loaded', key: 'anchor-3' } },
+      { turn: 3, prompt: 'p3', response: 'r3', user: true, inherited: false, compacted: false, anchor: { kind: 'loaded', key: 'anchor-3' } },
     ])
   })
 
   it('passes loaded turns through when the outline is absent or lagging', () => {
     expect(mergeTurnRailItems([loadedItem(7)], undefined)).toEqual([
-      { turn: 7, prompt: 'p7', response: 'r7', user: true, inherited: false, anchor: { kind: 'loaded', key: 'anchor-7' } },
+      { turn: 7, prompt: 'p7', response: 'r7', user: true, inherited: false, compacted: false, anchor: { kind: 'loaded', key: 'anchor-7' } },
     ])
     expect(mergeTurnRailItems([loadedItem(4)], [{ turn: 3, seq: 1, prompt: 'older', response: '', user: true, inherited: false }])).toEqual([
-      { turn: 3, prompt: 'older', response: '', user: true, inherited: false, anchor: { kind: 'unloaded', seq: 1 } },
-      { turn: 4, prompt: 'p4', response: 'r4', user: true, inherited: false, anchor: { kind: 'loaded', key: 'anchor-4' } },
+      { turn: 3, prompt: 'older', response: '', user: true, inherited: false, compacted: false, anchor: { kind: 'unloaded', seq: 1 } },
+      { turn: 4, prompt: 'p4', response: 'r4', user: true, inherited: false, compacted: false, anchor: { kind: 'loaded', key: 'anchor-4' } },
     ])
   })
 
@@ -75,6 +76,7 @@ describe('mergeTurnRailItems', () => {
         response: 'answer',
         user: true,
         inherited: false,
+        compacted: false,
         anchor: { kind: 'loaded', key: 'anchor-5' },
       },
     ])
@@ -82,7 +84,7 @@ describe('mergeTurnRailItems', () => {
 
   it('drops entries with damaged navigation fields but degrades malformed previews to empty', () => {
     expect(mergeTurnRailItems([loadedItem(1)], 'not an outline')).toEqual([
-      { turn: 1, prompt: 'p1', response: 'r1', user: true, inherited: false, anchor: { kind: 'loaded', key: 'anchor-1' } },
+      { turn: 1, prompt: 'p1', response: 'r1', user: true, inherited: false, compacted: false, anchor: { kind: 'loaded', key: 'anchor-1' } },
     ])
     const items = mergeTurnRailItems([], [
       { turn: -1, seq: 0, prompt: 'negative turn', response: '' },
@@ -96,8 +98,8 @@ describe('mergeTurnRailItems', () => {
     // turn/seq are load-bearing (drop); previews are decorative (degrade). An
     // outline without the human flag falls back to a non-empty prompt.
     expect(items).toEqual([
-      { turn: 3, prompt: '', response: '', user: false, inherited: false, anchor: { kind: 'unloaded', seq: 4 } },
-      { turn: 6, prompt: 'kept', response: '', user: true, inherited: false, anchor: { kind: 'unloaded', seq: 7 } },
+      { turn: 3, prompt: '', response: '', user: false, inherited: false, compacted: false, anchor: { kind: 'unloaded', seq: 4 } },
+      { turn: 6, prompt: 'kept', response: '', user: true, inherited: false, compacted: false, anchor: { kind: 'unloaded', seq: 7 } },
     ])
   })
 })

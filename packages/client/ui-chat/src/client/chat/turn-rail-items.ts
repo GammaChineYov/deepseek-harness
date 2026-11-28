@@ -21,6 +21,10 @@ export interface TurnRailItem {
   readonly user: boolean
   /** Whether the turn lies in the inherited prefix before the fork boundary. */
   readonly inherited: boolean
+  /** Whether a compaction completed inside the turn; its slot draws a divider. */
+  readonly compacted: boolean
+  /** Prompt-side context of the turn's newest settled request; absent until one reports usage. */
+  readonly contextTokens?: number | undefined
   /** How the rail reaches the Turn. */
   readonly anchor:
     | { readonly kind: 'loaded'; readonly key: string }
@@ -38,7 +42,16 @@ const EMPTY_ITEMS: readonly TurnRailItem[] = []
  */
 function outlineEntry(
   value: unknown,
-): { turn: number; seq: SessionSeq; prompt: string; response: string; user: boolean; inherited: boolean } | undefined {
+): {
+  turn: number
+  seq: SessionSeq
+  prompt: string
+  response: string
+  user: boolean
+  inherited: boolean
+  compacted: boolean
+  contextTokens?: number | undefined
+} | undefined {
   if (typeof value !== 'object' || value === null) return undefined
   const entry = value as {
     turn?: unknown
@@ -47,6 +60,8 @@ function outlineEntry(
     response?: unknown
     user?: unknown
     inherited?: unknown
+    compacted?: unknown
+    contextTokens?: unknown
   }
   if (typeof entry.turn !== 'number' || !Number.isSafeInteger(entry.turn) || entry.turn < 0) return undefined
   if (typeof entry.seq !== 'number' || !Number.isSafeInteger(entry.seq) || entry.seq < 0 || Object.is(entry.seq, -0)) return undefined
@@ -61,6 +76,12 @@ function outlineEntry(
     // Payloads that predate the fork flag carry no boundary; the rail then
     // simply draws no separator.
     inherited: entry.inherited === true,
+    // Same posture for the compaction marker: a payload without it draws none.
+    compacted: entry.compacted === true,
+    // Payloads that predate the meter carry no sample; the card then shows none.
+    ...typeof entry.contextTokens === 'number' && Number.isSafeInteger(entry.contextTokens) && entry.contextTokens >= 0
+      ? { contextTokens: entry.contextTokens }
+      : {},
   }
 }
 
@@ -93,6 +114,8 @@ export function mergeTurnRailItems(
       response: entry.response,
       user: entry.user,
       inherited: entry.inherited,
+      compacted: entry.compacted,
+      contextTokens: entry.contextTokens,
       anchor: { kind: 'unloaded', seq: entry.seq },
     })
   }
@@ -107,6 +130,10 @@ export function mergeTurnRailItems(
       user: item.user || preview?.user === true,
       // Only the outline folds the seed marker, so it owns the inherited fact.
       inherited: preview?.inherited === true,
+      // Loaded nodes know their own compactions; the outline covers the window's past.
+      compacted: item.compacted || preview?.compacted === true,
+      // Only the outline folds provider usage, so it owns the sample.
+      contextTokens: preview?.contextTokens,
       anchor: { kind: 'loaded', key: item.anchorKey },
     })
   }

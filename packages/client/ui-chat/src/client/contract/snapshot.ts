@@ -65,6 +65,8 @@ export interface TurnNavigationItem {
   readonly response: string
   /** Whether a human message is loaded in this Turn; false for agent continuation rounds. */
   readonly user: boolean
+  /** Whether a compaction completed inside this Turn; the rail draws its divider here. */
+  readonly compacted: boolean
 }
 
 /** Stable live navigation projection of the loaded Turns. */

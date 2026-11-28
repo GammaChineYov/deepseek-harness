@@ -23,6 +23,7 @@ const items: readonly TurnRailItem[] = Array.from({ length: 1_000 }, (_, index) 
   response: '',
   user: index % 3 === 0,
   inherited: false,
+  compacted: false,
   anchor: { kind: 'loaded', key: `turn:${String(index + 1)}` },
 }))
 const t = makeTranslate(zh, commonZh)
@@ -91,13 +92,36 @@ describe('TurnNavigator', () => {
     expect(first.isConnected).toBe(false)
   })
 
+  it('quotes the turn\'s prompt size against the route capacity in the card header', async () => {
+    installTurnNavigatorObserver()
+    const measured: readonly TurnRailItem[] = [
+      { turn: 1, prompt: 'a', response: '', user: true, inherited: false, compacted: false, contextTokens: 64_000, anchor: { kind: 'loaded', key: 'turn:1' } },
+      { turn: 2, prompt: 'b', response: '', user: true, inherited: false, compacted: false, anchor: { kind: 'loaded', key: 'turn:2' } },
+      { turn: 3, prompt: 'c', response: '', user: true, inherited: false, compacted: false, contextTokens: 12_000, anchor: { kind: 'loaded', key: 'turn:3' } },
+    ]
+    const view = render(
+      <TurnNavigator items={measured} activeTurn={1} busyTurn={null} onNavigate={vi.fn()} contextWindow={128_000} t={t} />,
+    )
+    fireEvent.pointerMove(await view.findByRole('button', { name: '跳转到第 1 轮' }))
+    expect(view.getByRole('tooltip').textContent).toContain('上下文 50%')
+    // No sample for the turn (a turn before any usage reported) and no capacity
+    // both fold to the reading's absence, not a placeholder.
+    fireEvent.pointerMove(view.getByRole('button', { name: '跳转到第 2 轮' }))
+    expect(view.getByRole('tooltip').textContent).not.toContain('上下文')
+    await act(async () => { view.rerender(
+      <TurnNavigator items={measured} activeTurn={1} busyTurn={null} onNavigate={vi.fn()} t={t} />,
+    ) })
+    fireEvent.pointerMove(view.getByRole('button', { name: '跳转到第 3 轮' }))
+    expect(view.getByRole('tooltip').textContent).not.toContain('上下文')
+  })
+
   it('drops continuation marks without moving the human turns off their slots', async () => {
     installTurnNavigatorObserver()
     const ref = createRef<TurnNavigatorHandle>()
     const mixed: readonly TurnRailItem[] = [
-      { turn: 1, prompt: 'opened by a human', response: '', user: true, inherited: false, anchor: { kind: 'loaded', key: 'turn:1' } },
-      { turn: 2, prompt: '', response: 'continuation round', user: false, inherited: false, anchor: { kind: 'loaded', key: 'turn:2' } },
-      { turn: 3, prompt: 'steered by a human', response: '', user: true, inherited: false, anchor: { kind: 'loaded', key: 'turn:3' } },
+      { turn: 1, prompt: 'opened by a human', response: '', user: true, inherited: false, compacted: false, anchor: { kind: 'loaded', key: 'turn:1' } },
+      { turn: 2, prompt: '', response: 'continuation round', user: false, inherited: false, compacted: false, anchor: { kind: 'loaded', key: 'turn:2' } },
+      { turn: 3, prompt: 'steered by a human', response: '', user: true, inherited: false, compacted: false, anchor: { kind: 'loaded', key: 'turn:3' } },
     ]
     const view = render(<TurnNavigator ref={ref} items={mixed} activeTurn={1} busyTurn={null} onNavigate={vi.fn()} t={t} />)
     const toggle = await view.findByRole('button', { name: '只显示带用户输入的轮次' })
@@ -141,10 +165,10 @@ describe('TurnNavigator', () => {
     installTurnNavigatorObserver()
     localStorage.setItem('dsh.turn-navigation.user-only', '1')
     const mixed: readonly TurnRailItem[] = [
-      { turn: 1, prompt: 'inherited ask', response: '', user: true, inherited: true, anchor: { kind: 'loaded', key: 'turn:1' } },
-      { turn: 2, prompt: '', response: 'inherited round', user: false, inherited: true, anchor: { kind: 'loaded', key: 'turn:2' } },
-      { turn: 3, prompt: '', response: 'own round', user: false, inherited: false, anchor: { kind: 'loaded', key: 'turn:3' } },
-      { turn: 4, prompt: 'own ask', response: '', user: true, inherited: false, anchor: { kind: 'loaded', key: 'turn:4' } },
+      { turn: 1, prompt: 'inherited ask', response: '', user: true, inherited: true, compacted: false, anchor: { kind: 'loaded', key: 'turn:1' } },
+      { turn: 2, prompt: '', response: 'inherited round', user: false, inherited: true, compacted: false, anchor: { kind: 'loaded', key: 'turn:2' } },
+      { turn: 3, prompt: '', response: 'own round', user: false, inherited: false, compacted: false, anchor: { kind: 'loaded', key: 'turn:3' } },
+      { turn: 4, prompt: 'own ask', response: '', user: true, inherited: false, compacted: false, anchor: { kind: 'loaded', key: 'turn:4' } },
     ]
     const view = render(<TurnNavigator items={mixed} activeTurn={4} busyTurn={null} onNavigate={vi.fn()} t={t} />)
     const boundary = await view.findByRole('button', { name: '跳转到第 3 轮' })

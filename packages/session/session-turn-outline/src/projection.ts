@@ -23,6 +23,9 @@
  */
 
 import { z } from 'zod'
+// Type-only: the compaction package's Session event map (`compaction/end`).
+import type {} from '@deepseek-ai/dsh-compaction'
+import { lastAssistantStreamChunk } from '@deepseek-ai/dsh-llm'
 import type { ZodType } from 'zod'
 import { SessionSeq, type SessionEvent } from '@deepseek-ai/dsh-session'
 import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
@@ -68,6 +71,8 @@ const turnOutlineEntriesSchema: ZodType<readonly TurnOutlineEntry[]> = z.array(z
   response: z.string().max(RESPONSE_PREVIEW_LIMIT),
   user: z.boolean(),
   inherited: z.boolean(),
+  compacted: z.boolean(),
+  contextTokens: z.number().int().nonnegative().optional(),
 }).strict()).superRefine((turns, context) => {
   let previous = -1
   for (const entry of turns) {
@@ -82,6 +87,8 @@ const turnOutlineEntriesSchema: ZodType<readonly TurnOutlineEntry[]> = z.array(z
 const turnOutlineStateSchema: ZodType<TurnOutlineState> = z.object({
   turns: turnOutlineEntriesSchema,
   draft: z.string().max(RESPONSE_PREVIEW_LIMIT),
+  /** Prompt-side context of the newest settled assistant message of the open turn. */
+  draftContextTokens: z.number().int().nonnegative().optional(),
 }).strict()
 
 const EMPTY_OUTLINE: TurnOutlineState = { turns: [], draft: '' }
@@ -89,7 +96,7 @@ const EMPTY_OUTLINE: TurnOutlineState = { turns: [], draft: '' }
 /** The `turnOutline` unit registered on `ctx.sessionProjections` (exported for the unit spec). */
 export const turnOutlineProjectionDefinition = {
   key: 'turnOutline',
-  stateVersion: 4,
+  stateVersion: 6,
   stateSchema: turnOutlineStateSchema,
   init: () => EMPTY_OUTLINE,
   apply: (state, event) => {
@@ -105,7 +112,8 @@ export const turnOutlineProjectionDefinition = {
         if (last !== undefined && event.data.turn <= last.turn) return state
         return {
           turns: [...state.turns, {
-            turn: event.data.turn, seq: event.seq, prompt: '', response: '', user: false, inherited: false,
+            turn: event.data.turn, seq: event.seq, prompt: '', response: '', user: false,
+            inherited: false, compacted: false,
           }],
           draft: '',
         }
@@ -132,17 +140,55 @@ export const turnOutlineProjectionDefinition = {
         if (state.turns.every(entry => entry.inherited)) return state
         return { ...state, turns: state.turns.map(entry => ({ ...entry, inherited: true })) }
       }
+      case 'compaction/end': {
+        // A completed compaction is a visible event in the transcript; the rail
+        // marks the turn it happened in. `turn` is null for a manual compaction
+        // outside a turn, which lands on the newest turn instead.
+        if (event.data.error !== undefined) return state
+        const last = state.turns.at(-1)
+        if (last === undefined) return state
+        const target = event.data.turn ?? last.turn
+        const index = state.turns.findLastIndex(entry => entry.turn === target)
+        const entry = index < 0 ? undefined : state.turns[index]
+        if (entry === undefined || entry.compacted) return state
+        const turns = [...state.turns]
+        turns[index] = { ...entry, compacted: true }
+        return { ...state, turns }
+      }
       case 'assistant/message': {
-        // Newest text-bearing message wins; the buffer commits at turn/end.
+        // Newest text-bearing message wins; the buffer commits at turn/end, and
+        // so does the prompt size its request reported. Both stay off the wire
+        // view until then, so a stream of steps still pushes once per turn.
         const draft = preview(event.data.message.content, RESPONSE_PREVIEW_LIMIT)
-        if (draft === '' || draft === state.draft) return state
-        return { turns: state.turns, draft }
+        const usage = event.data.usage
+          ?? (event.data.stream === undefined ? undefined : lastAssistantStreamChunk(event.data.stream, 'usage')?.usage)
+        const contextTokens = usage === undefined
+          ? undefined
+          : usage.inputTokens + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0)
+        const tokensChanged = contextTokens !== undefined && contextTokens !== state.draftContextTokens
+        if ((draft === '' || draft === state.draft) && !tokensChanged) return state
+        return {
+          turns: state.turns,
+          draft: draft === '' ? state.draft : draft,
+          ...contextTokens === undefined ? {} : { draftContextTokens: contextTokens },
+        }
       }
       case 'turn/end': {
-        if (state.draft === '') return state
         const last = state.turns.at(-1)
-        if (last === undefined || last.response === state.draft) return { turns: state.turns, draft: '' }
-        return { turns: [...state.turns.slice(0, -1), { ...last, response: state.draft }], draft: '' }
+        const response = state.draft
+        const contextTokens = state.draftContextTokens
+        if (last === undefined) return { turns: state.turns, draft: '' }
+        const responseChanged = response !== '' && last.response !== response
+        const tokensChanged = contextTokens !== undefined && last.contextTokens !== contextTokens
+        if (!responseChanged && !tokensChanged) return { turns: state.turns, draft: '' }
+        return {
+          turns: [...state.turns.slice(0, -1), {
+            ...last,
+            ...responseChanged ? { response } : {},
+            ...tokensChanged ? { contextTokens } : {},
+          }],
+          draft: '',
+        }
       }
       default:
         return state

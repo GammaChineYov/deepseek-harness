@@ -88,7 +88,7 @@ describe('real Loader composition', () => {
     }, { surfaceOp: 'append' })
     session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
     expect(loaded.sessionProjections.snapshot(session).values.turnOutline)
-      .toEqual([{ turn: 1, seq: boundary, prompt: 'composed prompt', user: true, response: 'composed answer', inherited: false }])
+      .toEqual([{ turn: 1, seq: boundary, prompt: 'composed prompt', user: true, inherited: false, compacted: false, response: 'composed answer' }])
   })
 
   it('keeps the function-plugin namespace free of a default export', () => {

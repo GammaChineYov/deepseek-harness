@@ -35,6 +35,19 @@ export interface TurnOutlineEntry {
    * Session did itself.
    */
   readonly inherited: boolean
+  /**
+   * Prompt-side context of the turn's newest settled request (input plus cache
+   * traffic, no output), from the provider's own usage sample. `undefined`
+   * until a request reports one, which keeps a turn without usage free of the
+   * field on the wire.
+   */
+  readonly contextTokens?: number | undefined
+  /**
+   * Whether a compaction completed inside this turn — the rail draws its
+   * compression divider here. A failed attempt (`compaction/end` carrying an
+   * error) leaves it false.
+   */
+  readonly compacted: boolean
 }
 
 /**
@@ -49,6 +62,8 @@ export interface TurnOutlineState {
   readonly turns: readonly TurnOutlineEntry[]
   /** Newest text-bearing assistant preview of the open turn; `''` outside one. */
   readonly draft: string
+  /** Prompt-side context of the newest settled assistant message of the open turn. */
+  readonly draftContextTokens?: number | undefined
 }
 
 declare module '@deepseek-ai/dsh-session-projection/types' {
