@@ -27,6 +27,7 @@ beforeEach(async () => {
     maxFileBytes: 4,
     maxLines: 100,
     maxEntries: 100,
+    relocationRoots: [],
     search: { maxResults: 100, maxEntries: 1000, graceMs: 3000, timeoutMs: 30000, stderrMaxBytes: 65536 },
   })
   ctx.sessions.create(harness.scope.sessionId, { meta: { cwd: harness.workspace, origin: 'subagent' } })

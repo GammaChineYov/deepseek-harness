@@ -98,6 +98,7 @@ async function ownedEndpoint() {
       maxFileBytes: 1024,
       maxLines: 10,
       maxEntries: 10,
+      relocationRoots: [],
       search: { maxResults: 100, maxEntries: 1000, graceMs: 3000, timeoutMs: 30000, stderrMaxBytes: 65536 },
     })
   }, { inject: ['fs', 'sandboxPolicy'] }))

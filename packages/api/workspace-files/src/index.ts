@@ -23,7 +23,7 @@
  * file content across the wire, which is a different level of exposure.
  */
 
-import { posix, win32 } from 'node:path'
+import { isAbsolute, posix, win32 } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-fs'
@@ -53,6 +53,25 @@ import type {
 } from './types.ts'
 
 export type * from './types.ts'
+
+/**
+ * The workspace-relative tail a relocated file keeps, or undefined when the
+ * address cannot name one: an absolute path outside the workspace, or an
+ * address whose tail is the root itself. Only a relative tail can be re-rooted,
+ * because the whole point is that the root moved.
+ * @param workspaceRoot - the Session's workspace root, in its own spelling.
+ * @param path - the addressed path, absolute or workspace-relative.
+ * @returns the tail below the root, or undefined when there is none.
+ */
+function workspaceRelative(workspaceRoot: string, path: string): string | undefined {
+  const normalize = (value: string): string => value.replaceAll('\\', '/').replace(/\/+$/u, '')
+  const root = normalize(workspaceRoot)
+  const target = normalize(path)
+  if (!isAbsolute(target)) return target === '' ? undefined : target
+  if (root === '' || !target.startsWith(`${root}/`)) return undefined
+  const tail = target.slice(root.length + 1)
+  return tail === '' ? undefined : tail
+}
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -116,6 +135,14 @@ export interface Config {
   readonly maxLines: number
   /** Cap on returned directory entries; the rest is dropped and reported cut. */
   readonly maxEntries: number
+  /**
+   * Absolute directory roots that may hold a moved tree. When an addressed
+   * file no longer exists, the same workspace-relative tail under exactly one
+   * of these roots serves the read instead; two roots holding it keep the
+   * honest miss, because choosing between them would be a guess. Empty (the
+   * default) disables the search.
+   */
+  readonly relocationRoots: string[]
   /** Budgets on one search's matches, listed files, deadline and ripgrep process. */
   readonly search: SearchLimits
 }
@@ -224,6 +251,7 @@ export class WorkspaceFiles extends TypertRemoteService {
     maxFileBytes: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER - 1).default(32 * 1024 * 1024),
     maxLines: z.number().step(1).min(1).default(5000),
     maxEntries: z.number().step(1).min(1).default(2000),
+    relocationRoots: z.array(z.string()).default([]),
     search: z.object({
       maxResults: z.number().step(1).min(1).default(512),
       maxEntries: z.number().step(1).min(1).default(100000),
@@ -281,10 +309,11 @@ export class WorkspaceFiles extends TypertRemoteService {
     signal: AbortSignal,
   ): Promise<WorkspaceFileText> {
     const { offset, limit } = this.resolvePage(range)
-    const { target, info } = await this.locateFile(workspaceFileScope, path, signal)
-    const page = await this.cutPage(target, offset, limit, signal, path)
+    const resolved = await this.relocateIfMissing(workspaceFileScope, path, signal)
+    const { target, info } = await this.locateFile(workspaceFileScope, resolved, signal)
+    const page = await this.cutPage(target, offset, limit, signal, resolved)
     if (page.text.includes(NUL)) {
-      throw new RemoteError('workspace-file/not-text', `"${path}" contains NUL bytes`, { path })
+      throw new RemoteError('workspace-file/not-text', `"${resolved}" contains NUL bytes`, { path: resolved })
     }
     return { ...this.statOf(target, info), offset, text: page.text, lines: page.lines, eof: page.eof }
   }
@@ -305,7 +334,8 @@ export class WorkspaceFiles extends TypertRemoteService {
     signal: AbortSignal,
   ): Promise<WorkspaceFileBytes> {
     const window = options.range === undefined ? undefined : this.resolveWindow(options.range, path)
-    const resolved = options.baseFile === undefined ? path : await this.relativePath(workspaceFileScope, options.baseFile, path, signal)
+    const addressed = options.baseFile === undefined ? path : await this.relativePath(workspaceFileScope, options.baseFile, path, signal)
+    const resolved = await this.relocateIfMissing(workspaceFileScope, addressed, signal)
     const { target, info } = await this.locateFile(workspaceFileScope, resolved, signal)
     if (window !== undefined) {
       const { offset, length } = window
@@ -332,7 +362,8 @@ export class WorkspaceFiles extends TypertRemoteService {
    */
   @Remote
   async stat(workspaceFileScope: WorkspaceFileScope, path: string, signal: AbortSignal): Promise<WorkspaceFileStat> {
-    const { target, info } = await this.locateFile(workspaceFileScope, path, signal)
+    const resolved = await this.relocateIfMissing(workspaceFileScope, path, signal)
+    const { target, info } = await this.locateFile(workspaceFileScope, resolved, signal)
     return this.statOf(target, info)
   }
 
@@ -544,6 +575,48 @@ export class WorkspaceFiles extends TypertRemoteService {
       version: info.version,
       ...info.size === undefined ? {} : { bytes: info.size },
     }
+  }
+
+  /**
+   * Rewrite an addressed file that no longer exists to the single configured
+   * root holding the same workspace-relative path. The address stays the
+   * caller's when it exists, when no root is configured, when the address is
+   * an absolute path outside the workspace root, when no root holds it, and
+   * when more than one does: this repairs a moved tree, it never invents a file.
+   * @param workspaceFileScope - scope whose root names a relative address.
+   * @param path - the addressed path, absolute or workspace-relative.
+   * @param signal - caller cancellation.
+   * @returns the path to read, relocated only on a unique match.
+   */
+  private async relocateIfMissing(
+    workspaceFileScope: WorkspaceFileScope,
+    path: string,
+    signal: AbortSignal,
+  ): Promise<string> {
+    const roots = this.config.relocationRoots
+    if (roots.length === 0) return path
+    const entry = await this.ctx.fs.lstat(path, { cwd: workspaceFileScope.workspaceRoot }, signal)
+    if (entry !== undefined) return path
+    const relative = workspaceRelative(workspaceFileScope.workspaceRoot, path)
+    if (relative === undefined) return path
+    let found: string | undefined
+    for (const root of roots) {
+      if (!isAbsolute(root)) continue
+      let target: FsTarget
+      let info: FsInfo | undefined
+      try {
+        target = await this.ctx.fs.resolve(`${root.replace(/[\/\\]+$/u, '')}/${relative}`, { signal })
+        info = await this.ctx.fs.stat(target, signal)
+      } catch {
+        continue
+      }
+      if (info?.type !== 'file') continue
+      const absolute = this.ctx.fs.processPath(target)
+      // Two configured trees holding it is ambiguity, not a better match.
+      if (found !== undefined && found !== absolute) return path
+      found = absolute
+    }
+    return found ?? path
   }
 
   /** Stream the file as text and cut the page, classifying the backend's non-text refusal. */
