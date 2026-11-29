@@ -41,6 +41,18 @@ export function registerToasts(
       }),
     }, ToastEntry<PropsRuntime<'workspace.toast', 'sessionIdCopyFailed'>>)
     yield ctx.slots.register({
+      name: 'workspace.toast', key: 'sessionIdentityCopied', locale: 'workspace',
+      inject: (): ToastDisplayInjected<'sessionIdentityCopied'> => ({
+        display: (_notice, t) => ({ text: t('toast.sessionIdentityCopied'), tone: 'success' }),
+      }),
+    }, ToastEntry<PropsRuntime<'workspace.toast', 'sessionIdentityCopied'>>)
+    yield ctx.slots.register({
+      name: 'workspace.toast', key: 'sessionIdentityCopyFailed', locale: 'workspace',
+      inject: (): ToastDisplayInjected<'sessionIdentityCopyFailed'> => ({
+        display: (_notice, t) => ({ text: t('toast.sessionIdentityCopyFailed'), tone: 'warning' }),
+      }),
+    }, ToastEntry<PropsRuntime<'workspace.toast', 'sessionIdentityCopyFailed'>>)
+    yield ctx.slots.register({
       name: 'workspace.toast', key: 'pinFailed', locale: 'workspace',
       inject: (): ToastDisplayInjected<'pinFailed'> => ({
         display: (_notice, t) => ({ text: t('toast.pinFailed'), tone: 'warning' }),

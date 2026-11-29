@@ -298,6 +298,11 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
       const copied = await writeClipboard(sessionId)
       notify({ kind: copied ? 'sessionIdCopied' : 'sessionIdCopyFailed' })
     },
+    copySessionIdentity: async (sessionId, title) => {
+      const name = title.trim()
+      const copied = await writeClipboard(name === '' ? sessionId : `${name} ${sessionId}`)
+      notify({ kind: copied ? 'sessionIdentityCopied' : 'sessionIdentityCopyFailed' })
+    },
   })
   const renameInjected = (): RenameSessionInjected => ({ requestSessionRename })
   const renameDialogInjected = (): SessionRenameDialogInjected => ({

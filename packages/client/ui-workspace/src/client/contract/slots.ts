@@ -360,6 +360,8 @@ export type RowToast =
   | { kind: 'readingFailed' }
   | { kind: 'sessionIdCopied' }
   | { kind: 'sessionIdCopyFailed' }
+  | { kind: 'sessionIdentityCopied' }
+  | { kind: 'sessionIdentityCopyFailed' }
   | { kind: 'pinFailed' }
   | { kind: 'unpinFailed' }
   | { kind: 'archivedNotOpenable' }
@@ -466,6 +468,11 @@ export interface RenameSessionInjected {
 export interface SessionIdInjected {
   /** Copy the complete id and report acceptance or failure through the global toast. */
   copySessionId: (sessionId: SessionId) => Promise<void>
+  /**
+   * Copy the Session's name together with its id (one line, space-separated) so a
+   * pasted reference names what it points at; an untitled Session copies the id alone.
+   */
+  copySessionIdentity: (sessionId: SessionId, title: string) => Promise<void>
 }
 
 /** A Session rename the rename action asked for; the dialog entry opens on it. */

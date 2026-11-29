@@ -32,7 +32,8 @@ function bench() {
   }
   ctx.provide('remoteAccess', { source: (_kind: string, _id: string, action: string) => access(action) } as never)
   const actions = { pinSession: vi.fn(), unpinSession: vi.fn(), archiveSession: vi.fn(), unarchiveSession: vi.fn(),
-    forkSession: vi.fn(), requestSessionRename: vi.fn(), copySessionId: vi.fn(async () => {}), markSession: vi.fn() }
+    forkSession: vi.fn(), requestSessionRename: vi.fn(), copySessionId: vi.fn(async () => {}),
+    copySessionIdentity: vi.fn(async () => {}), markSession: vi.fn() }
   const fiber = ctx.plugin({ apply: (plugin: Context) => { registerSessionMenus(plugin, actions) } })
   const target = { kind: 'session' as const, value: { sessionId: brandString<SessionId>('background'), displayTitle: 'Background' } }
   const open = () => registry.resolve(target)
@@ -51,6 +52,7 @@ it('preserves built-in order, groups, icons, command identities, and captured ac
     ['session.read-state/mark', 'Mark as unread', true, 'session.toggleRead', undefined, undefined],
     ['session.fork/fork', 'Fork session', true, 'session.fork', undefined, undefined],
     ['session.id/copy', 'Copy Session ID', true, undefined, true, undefined],
+    ['session.id/copy-identity', 'Copy name + Session ID', true, undefined, undefined, undefined],
     ['session.archive/archive', 'Archive session', true, 'session.archive', true, true],
   ])
   menu.dispose()
@@ -60,6 +62,7 @@ it('preserves built-in order, groups, icons, command identities, and captured ac
   expect(b.actions.markSession).toHaveBeenCalledWith('background', true)
   expect(b.actions.forkSession).toHaveBeenCalledWith('background')
   expect(b.actions.copySessionId).toHaveBeenCalledWith('background')
+  expect(b.actions.copySessionIdentity).toHaveBeenCalledWith('background', 'Background')
   expect(b.actions.archiveSession).toHaveBeenCalledWith('background')
   const unpin = b.open()
   b.list.set({ ...b.list.getSnapshot(), pinnedSessionIds: [b.target.value.sessionId] })
@@ -85,7 +88,7 @@ it('reacts to permission and locale updates, prevents withdrawn actions, and dis
   b.access('workspace/archiveSession').set(false)
   b.access('workspace/pinSession').set(false)
   b.access('sessionStatus/mark').set(false)
-  expect(menu.source.getSnapshot().map(item => item.id)).toEqual(['session.id/copy'])
+  expect(menu.source.getSnapshot().map(item => item.id)).toEqual(['session.id/copy', 'session.id/copy-identity'])
   menu.select('session.rename/rename')
   expect(b.actions.requestSessionRename).not.toHaveBeenCalled()
   b.locale.setLocale('zh')
@@ -141,13 +144,16 @@ it('offers Copy Session ID in the Session Header menu for the captured Session',
   const open = () => b.registry.resolve({ kind: 'sessionHeader', value: { sessionId: brandString<SessionId>('header') } })
   const menu = open()
   expect(menu.source.getSnapshot().map(({ id, label, separatorBefore }) => [id, label, separatorBefore]))
-    .toEqual([['session.id/copy', 'Copy Session ID', false]])
+    .toEqual([
+      ['session.id/copy', 'Copy Session ID', false],
+      ['session.id/copy-identity', 'Copy name + Session ID', undefined],
+    ])
   b.locale.setLocale('zh')
   expect(menu.source.getSnapshot()[0]?.label).toBe('复制 Session ID')
   menu.select('session.id/copy')
   expect(b.actions.copySessionId).toHaveBeenCalledExactlyOnceWith('header')
   const later = open()
-  expect(later.source.getSnapshot()).toHaveLength(1)
+  expect(later.source.getSnapshot()).toHaveLength(2)
   await b.fiber.dispose()
   expect(later.source.getSnapshot()).toEqual([])
   later.dispose()

@@ -223,6 +223,10 @@ function sessionMenuActions(ctx: Context) {
     forkSession: (sessionId: SessionId) => { select('session.fork/fork', sessionId) },
     requestSessionRename: (sessionId: SessionId, title: string) => { select('session.rename/rename', sessionId, title) },
     copySessionId: async (sessionId: SessionId) => { select('session.id/copy', sessionId); await settled() },
+    copySessionIdentity: async (sessionId: SessionId, title: string) => {
+      select('session.id/copy-identity', sessionId, title)
+      await settled()
+    },
     toggleRead: (sessionId: SessionId) => { select('session.read-state/mark', sessionId) },
   }
 }
@@ -344,7 +348,8 @@ describe('ui-workspace apply', () => {
     expect(rowToastEntry.store).toBeUndefined()
     expect(b.slots.entries('workspace.toast').map(row => row.options.key)).toEqual([
       'readingFailed',
-      'sessionIdCopied', 'sessionIdCopyFailed', 'pinFailed', 'unpinFailed', 'archivedNotOpenable',
+      'sessionIdCopied', 'sessionIdCopyFailed', 'sessionIdentityCopied', 'sessionIdentityCopyFailed',
+      'pinFailed', 'unpinFailed', 'archivedNotOpenable',
       'defaultWorkspaceFailed', 'shortcutForkFailed', 'createFailed', 'forkRequiresOpen', 'archived', 'stoppedAndArchived',
     ])
     for (const registration of b.slots.entries('workspace.toast')) {

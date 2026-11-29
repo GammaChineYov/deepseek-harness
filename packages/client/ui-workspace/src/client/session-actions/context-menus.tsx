@@ -73,10 +73,23 @@ export function registerSessionMenus(ctx: Context, actions: Actions): void {
     id: 'copy', label: t('menu.sessionId'), icon: { key: 'workspace.copy' }, separatorBefore,
     run: () => actions.copySessionId(sessionId),
   })
-  register('id', 450, [], target => [copyId(target.sessionId, true)])
+  /** The id alone, then the same reference prefixed by the row's own name. */
+  const copyReference = (sessionId: SessionId, title: string, first: boolean): readonly MenuAction[] => [
+    copyId(sessionId, first),
+    {
+      id: 'copy-identity', label: t('menu.sessionIdentity'), icon: { key: 'workspace.copy' },
+      run: () => actions.copySessionIdentity(sessionId, title),
+    },
+  ]
+  register('id', 450, [], target => [...copyReference(target.sessionId, target.displayTitle, true)])
+  // The header target carries the id alone; its name comes from the shared list.
+  const sessions = ctx.get('sessions')
   ctx.effect(() => ctx.contextMenus.register({
-    id: 'session.id', target: 'sessionHeader', order: 200, observe: () => [ctx.locale],
-    resolve: ({ sessionId }) => [copyId(sessionId, false)],
+    id: 'session.id', target: 'sessionHeader', order: 200,
+    observe: () => [ctx.locale, ...sessions === undefined ? [] : [sessions.list]],
+    resolve: ({ sessionId }) => [...copyReference(
+      sessionId, sessions?.list.getSnapshot().byId[sessionId]?.displayTitle ?? '', false,
+    )],
   }), 'ui-workspace: header id menu')
   register('archive', 600, ['workspace/archiveSession', 'workspace/unarchiveSession'], (target) => {
     const restoring = archived(target)
