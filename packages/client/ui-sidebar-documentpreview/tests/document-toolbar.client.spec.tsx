@@ -59,7 +59,9 @@ describe('document toolbar', () => {
     const picker = view.queryByRole('button', { name: 'openWith' })
     expect(picker !== null).toBe(supportsText)
     expect(h.read).not.toHaveBeenCalled()
-    expect(h.bytes).toHaveBeenCalledTimes(1)
+    // An image streams from the file route, so the owner reads no bytes for it.
+    const streams = /\.(png|jpe?g|gif|webp|bmp|ico|svg)$/iu.test(path)
+    expect(h.bytes).toHaveBeenCalledTimes(streams ? 0 : 1)
     if (picker !== null) {
       fireEvent.click(picker)
       expect(screen.getByRole('menuitem', { name: 'Plain text' })).toBeDefined()

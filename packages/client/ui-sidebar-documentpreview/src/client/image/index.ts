@@ -31,7 +31,9 @@ export function imageBodyDefinition(title: () => string): DocumentPreviewDefinit
     binaryExtensions: BINARY_IMAGE_EXTENSIONS,
     priority: 'builtin',
     title,
-    loading: 'bytes-complete',
+    // Bytes never enter the document buffer: the element streams them from the
+    // authenticated file route, so a slow link still paints progressively.
+    loading: 'renderer',
     wrap: false,
   }
 }

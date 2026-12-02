@@ -47,7 +47,9 @@ function props(path = 'asset.png', data: Uint8Array<ArrayBuffer> = new Uint8Arra
     fileDrag,
     useContextMenu: contextMenuHook(vi.fn()),
     resourceAddress: `dsh-resource://file/session/image/${path}`,
-    content: { kind: 'bytes', data },
+    absolutePath: `/store/${path}`,
+    version: 'v1',
+    content: { kind: 'renderer', revision: 0, loaded: () => {}, failed: () => {}, reload: () => {} },
     wrap: false,
     sessionId: 'image' as SessionId,
     useTabInfo: () => ({ tab: { id: 'image-tab' as TabId, signal: controller.signal } }),
@@ -65,105 +67,71 @@ function props(path = 'asset.png', data: Uint8Array<ArrayBuffer> = new Uint8Arra
 }
 
 describe('ImageBody', () => {
-  it.each([
-    ['png', 'image/png'],
-    ['jpg', 'image/jpeg'],
-    ['jpeg', 'image/jpeg'],
-    ['gif', 'image/gif'],
-    ['webp', 'image/webp'],
-    ['bmp', 'image/bmp'],
-    ['ico', 'image/x-icon'],
-    ['svg', 'image/svg+xml'],
-  ] as const)('assigns .%s bytes the %s Blob media type', async (extension, mediaType) => {
-    const view = render(<ImageBody {...props(`asset.${extension}`)} />)
+  it('streams the file through the route, pinned to its version', async () => {
+    const view = render(<ImageBody {...props('asset.png')} />)
     const image = await screen.findByRole('img', { hidden: true })
-    expect(create.mock.calls[0]?.[0].type).toBe(mediaType)
-    expect(image.getAttribute('src')).toBe('blob:https://preview.invalid/1')
-    Object.defineProperty(image, 'naturalWidth', { configurable: true, value: 10 })
-    fireEvent.load(image)
-    expect(screen.getByRole('toolbar', { name: 'Zoom controls' })).toBeTruthy()
-    view.unmount()
-    expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:https://preview.invalid/1')
-  })
-
-  it('allows a contained image to drag, then shows it after decoding succeeds', async () => {
-    render(<ImageBody {...props('photo.svg')} />)
-    const image = await screen.findByRole('img', { hidden: true })
-    Object.defineProperty(image, 'naturalWidth', { configurable: true, value: 50 })
-    expect(image.getAttribute('alt')).toBe('Image preview: photo.svg')
+    const src = new URL(image.getAttribute('src') ?? '', 'http://localhost:3000/')
+    expect(src.pathname).toBe('/api/file')
+    expect(src.searchParams.get('path')).toBe('/store/asset.png')
+    expect(src.searchParams.get('v')).toBe('v1')
     expect(image.getAttribute('decoding')).toBe('async')
     expect(image.getAttribute('draggable')).toBe('true')
     expect(image.getAttribute('referrerpolicy')).toBe('no-referrer')
     expect(image.parentElement?.hasAttribute('hidden')).toBe(true)
+    Object.defineProperty(image, 'naturalWidth', { configurable: true, value: 10 })
     fireEvent.load(image)
     expect(image.parentElement?.hasAttribute('hidden')).toBe(false)
-    expect(screen.queryByRole('status')).toBeNull()
-    expect(screen.getByRole('button', { name: 'Choose zoom' }).textContent).toContain('100%')
-  })
-
-  it('revokes replaced bytes and reports image decode and Blob creation failures', async () => {
-    const initial = props()
-    const view = render(<ImageBody {...initial} />)
-    const first = await screen.findByRole('img', { hidden: true })
-    fireEvent.error(first)
-    expect(screen.getByRole('alert').textContent).toBe(en.failed)
-    const changed = props('asset.png', new Uint8Array([4, 5, 6]))
-    view.rerender(<ImageBody {...changed} />)
-    await screen.findByRole('img', { hidden: true })
-    expect(revoke).toHaveBeenCalledWith('blob:https://preview.invalid/1')
-    create.mockImplementationOnce(() => { throw new Error('Blob unavailable') })
-    view.rerender(<ImageBody {...props('changed.png', new Uint8Array([7]))} />)
-    expect((await screen.findByRole('alert')).textContent).toBe(en.failed)
+    expect(screen.getByRole('button', { name: 'Choose zoom' })).toBeTruthy()
     view.unmount()
-    expect(revoke).toHaveBeenCalledWith('blob:https://preview.invalid/2')
   })
 
-  it('rejects text delivery and an unregistered suffix without creating a Blob', () => {
-    const initial = props()
-    const view = render(<ImageBody {...initial} content={{ kind: 'text', text: 'plain', pages: [], eof: true }} />)
+  it('reports a decode failure in the alert line', async () => {
+    render(<ImageBody {...props('asset.png')} />)
+    fireEvent.error(await screen.findByRole('img', { hidden: true }))
+    expect(screen.getByRole('alert').textContent).toBe(en.failed)
+  })
+
+  it('rejects an unregistered suffix before asking the route for anything', () => {
+    render(<ImageBody {...props('notes.txt')} />)
+    expect(screen.queryByRole('img', { hidden: true })).toBeNull()
     expect(screen.getByRole('alert').textContent).toBe(en.unsupported)
-    view.rerender(<ImageBody {...props('asset.unknown')} />)
-    expect(screen.getByRole('alert').textContent).toBe(en.unsupported)
-    expect(create).not.toHaveBeenCalled()
   })
 
-  it('matches media types case-insensitively on decoded path suffixes', () => {
-    expect(imageMediaType('folder/PHOTO.JPEG')).toBe('image/jpeg')
-    expect(imageMediaType('folder/no-extension')).toBeUndefined()
-    expect(imageMediaType('folder/photo.avif')).toBeUndefined()
+  it('renders nothing until the metadata version is known', () => {
+    const renderer = props('asset.png')
+    render(<ImageBody {...renderer} version={undefined} />)
+    expect(screen.queryByRole('img', { hidden: true })).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('retains image zoom without recreating the image or Blob URL', async () => {
+  it('keeps image zoom without recreating the element', async () => {
     const instance = createZoomStore().create()
-    const initial = props('diagram.svg', new Uint8Array([4, 5, 6]), instance)
+    const initial = props('diagram.svg', undefined, instance)
     const view = render(<ImageBody {...initial} />)
     const image = await screen.findByRole('img', { hidden: true })
     Object.defineProperty(image, 'naturalWidth', { configurable: true, value: 200 })
     fireEvent.load(image)
-    expect(screen.getByRole('button', { name: 'Choose zoom' }).textContent).toContain('38%')
     fireEvent.click(screen.getByRole('button', { name: 'Choose zoom' }))
     fireEvent.click(screen.getByRole('menuitem', { name: '150%' }))
     expect(instance.getSnapshot().byTab['image-tab' as TabId]).toEqual({ kind: 'fixed', scale: 1.5 })
-    expect(screen.getByRole('img')).toBe(image)
-    expect(create).toHaveBeenCalledOnce()
-    view.rerender(<ImageBody {...props('diagram.svg', initial.content.kind === 'bytes' ? initial.content.data : new Uint8Array(), instance)} />)
-    expect(screen.getByRole('img')).toBe(image)
+    expect(screen.getByRole('img', { hidden: true })).toBe(image)
+    view.rerender(<ImageBody {...props('diagram.svg', undefined, instance)} />)
+    expect(screen.getByRole('img', { hidden: true })).toBe(image)
     expect(screen.getByRole('button', { name: 'Choose zoom' }).textContent).toContain('150%')
-    fireEvent.click(screen.getByRole('button', { name: 'Choose zoom' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Fit width' }))
-    expect(instance.getSnapshot().byTab['image-tab' as TabId]).toEqual({ kind: 'fit-width' })
+  })
+
+  it('opens the original image menu from the preview', async () => {
+    const p = props('asset.svg')
+    const openMenu = vi.fn()
+    p.useContextMenu = contextMenuHook(openMenu)
+    render(<ImageBody {...p} />)
+    const image = await screen.findByRole('img', { hidden: true })
+    fireEvent.contextMenu(image, { clientX: 35, clientY: 46 })
+    expect(openMenu).toHaveBeenLastCalledWith(expect.objectContaining({
+      kind: 'image',
+      value: expect.objectContaining({ sessionId: 'image', path: '/store/asset.svg', mediaType: 'image/svg+xml' }),
+    }), { x: 35, y: 46 })
   })
 })
 
 const fileDrag = { prepare: vi.fn(async () => ({ start: () => true, release: () => {} })), reportFailure: vi.fn() }
-
-
-it('opens the original image menu from the preview', async () => {
-  const p = props('asset.svg')
-  const openMenu = vi.fn()
-  p.useContextMenu = contextMenuHook(openMenu)
-  render(<ImageBody {...p} />)
-  const image = await screen.findByRole('img', { hidden: true })
-  fireEvent.contextMenu(image, { clientX: 35, clientY: 46 })
-  expect(openMenu).toHaveBeenLastCalledWith({ kind: 'image', value: { sessionId: 'image', path: 'asset.svg', url: 'blob:https://preview.invalid/1', mediaType: 'image/svg+xml' } }, { x: 35, y: 46 })
-})

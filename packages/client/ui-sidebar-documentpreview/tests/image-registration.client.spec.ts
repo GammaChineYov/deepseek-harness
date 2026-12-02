@@ -23,7 +23,7 @@ describe('image registration', () => {
       binaryExtensions: BINARY_IMAGE_EXTENSIONS,
       priority: 'builtin',
       title,
-      loading: 'bytes-complete',
+      loading: 'renderer',
       wrap: false,
     })
     expect(title).not.toHaveBeenCalled()

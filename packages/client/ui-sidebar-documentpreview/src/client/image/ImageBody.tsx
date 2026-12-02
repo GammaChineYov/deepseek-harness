@@ -1,13 +1,13 @@
-/** Complete image bytes rendered in a shared zoom viewport. */
+/** Image bytes streamed from the authenticated file route into a shared zoom viewport. */
 import type { ContextMenuTriggerProps } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { DraggableImage } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { bindImagePan } from './pan.ts'
 import type { PropsLocale, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { pathPartsOf } from '@deepseek-ai/dsh-util-workspace-path'
+import { fileMediaUrl, pathPartsOf } from '@deepseek-ai/dsh-util-workspace-path'
 import type { DocumentPreviewProps } from '../document/contract.ts'
-import { LoadingIndicator } from '../LoadingIndicator.tsx'
 import { hostFileOf } from '../rpc.ts'
+import { LoadingIndicator } from '../LoadingIndicator.tsx'
 import { ZoomViewport, zoomSurfaceClass } from '../zoom/ZoomViewport.tsx'
 import { DEFAULT_ZOOM, type ZoomInjected, type ZoomStore } from '../zoom/store.ts'
 import type { ZoomLabels, ZoomPreference } from '../zoom/types.ts'
@@ -35,18 +35,8 @@ export interface ImageBodyInjected extends ZoomInjected {
 /** Standard document props plus the image renderer's dictionary. */
 export type ImageBodyProps = DocumentPreviewProps & PropsLocale<'sidebarImage'> & PropsStore<ZoomStore> & ImageBodyInjected
 
-type ImageSource =
-  | {
-    readonly kind: 'ready'
-    readonly data: Uint8Array<ArrayBuffer>
-    readonly mediaType: ImageMediaType
-    readonly url: string
-    readonly file: File
-  }
-  | { readonly kind: 'failed'; readonly data: Uint8Array<ArrayBuffer>; readonly mediaType: ImageMediaType }
-
 /**
- * Resolve a supported filename to the media type assigned to its Blob.
+ * Resolve a supported filename to the media type assigned to its source.
  * @param path - decoded workspace file path.
  * @returns the image media type, or undefined for an unregistered suffix.
  */
@@ -58,60 +48,49 @@ export function imageMediaType(path: string): ImageMediaType | undefined {
 }
 
 /**
- * Present complete image bytes with fit-width and fixed-scale viewing.
- * @param props - document bytes, resource identity, and locale.
+ * Present a streamed image with fit-width and fixed-scale viewing.
+ * @param props - the file's absolute path, resource identity, and locale.
  * @returns a rounded image fitted or scaled at its intrinsic aspect ratio.
  */
 export function ImageBody(props: ImageBodyProps): ReactNode {
   const { getTriggerProps } = props.useContextMenu()
-  const { content, resourceAddress, t } = props
+  const { absolutePath, version, resourceAddress, t } = props
   const { tab } = props.useTabInfo()
   const preference = props.useStore(state => state.byTab[tab.id] ?? DEFAULT_ZOOM)
   const path = useMemo(() => hostFileOf(resourceAddress).path, [resourceAddress])
-  const mediaType = imageMediaType(path)
-  const data = content.kind === 'bytes' ? content.data : undefined
-  const [source, setSource] = useState<ImageSource>()
+  const mediaType = imageMediaType(absolutePath) ?? imageMediaType(path)
   const setPreference = useCallback((value: ZoomPreference): void => {
     props.actions.zoom(tab.id, value)
   }, [props.actions, tab.id])
 
   useEffect(() => { props.retainTab(tab.id, tab.signal) }, [props.retainTab, tab.id, tab.signal])
 
-  useEffect(() => {
-    if (data === undefined || mediaType === undefined) return
-    let url: string | undefined
-    try {
-      const file = new File([data], pathPartsOf(path).name, { type: mediaType })
-      url = URL.createObjectURL(file)
-      setSource({ kind: 'ready', data, mediaType, url, file })
-    } catch {
-      setSource({ kind: 'failed', data, mediaType })
-    }
-    return () => {
-      if (url !== undefined) URL.revokeObjectURL(url)
-    }
-  }, [data, mediaType, path])
+  // The version pins the URL the route would otherwise redirect to; the element
+  // then paints as bytes arrive instead of waiting for a complete read.
+  const addressable = useMemo(() => {
+    const base = typeof document === 'undefined' ? '' : document.baseURI
+    return base === '' ? undefined : fileMediaUrl(base, absolutePath)
+  }, [absolutePath])
+  const url = addressable === undefined || version === undefined
+    ? undefined
+    : `${addressable}&v=${encodeURIComponent(version)}`
 
-  if (data === undefined || mediaType === undefined) {
+  if (mediaType === undefined || addressable === undefined) {
     return <p className={css.status} role="alert">{t('unsupported')}</p>
   }
-  if (source?.data !== data || source.mediaType !== mediaType) {
-    return <LoadingIndicator label={t('loading')} />
-  }
-  if (source.kind === 'failed') return <p className={css.status} role="alert">{t('failed')}</p>
-  const { name } = pathPartsOf(path)
+  if (url === undefined) return null
+  const { name } = pathPartsOf(absolutePath)
   const labels: ZoomLabels = {
     controls: t('zoomControls'), menu: t('zoomMenu'), out: t('zoomOut'), into: t('zoomIn'),
     fitWidth: t('zoomFitWidth'), value: percent => t('zoomValue', { percent }),
   }
   return <LoadedImage
+    key={url}
     fileDrag={props.fileDrag}
-    contextMenuProps={getTriggerProps({ kind: 'image', value: { sessionId: props.sessionId, path, url: source.url, mediaType } })}
+    contextMenuProps={getTriggerProps({ kind: 'image', value: { sessionId: props.sessionId, path: absolutePath, url, mediaType } })}
     resourceAddress={resourceAddress}
-    key={source.url}
-    url={source.url}
+    url={url}
     name={name}
-    file={source.file}
     preference={preference}
     onPreference={setPreference}
     labels={labels}
@@ -123,13 +102,12 @@ export function ImageBody(props: ImageBodyProps): ReactNode {
 
 /** SVG stays in the browser's static image mode because its bytes only reach an img Blob URL. */
 function LoadedImage({
-  url, name, file, resourceAddress, preference, onPreference, labels, signal, scrollportRef, t, fileDrag, contextMenuProps,
+  url, name, resourceAddress, preference, onPreference, labels, signal, scrollportRef, t, fileDrag, contextMenuProps,
 }: {
   readonly contextMenuProps: ContextMenuTriggerProps
   readonly fileDrag: ImageBodyInjected['fileDrag']
   readonly url: string
   readonly name: string
-  readonly file: File
   readonly resourceAddress: string
   readonly preference: ZoomPreference
   readonly onPreference: (preference: ZoomPreference) => void
@@ -169,7 +147,6 @@ function LoadedImage({
           alt={t('preview', { name })}
           decoding="async"
           name={name}
-          original={file}
           referrerPolicy="no-referrer"
           onLoad={(event) => { setWidth(event.currentTarget.naturalWidth); setState('ready') }}
           onError={() => { setState('failed') }}
