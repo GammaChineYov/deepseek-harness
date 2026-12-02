@@ -22,36 +22,47 @@ export type AudioBodyProps = DocumentPreviewProps & PropsLocale<'sidebarAudio'>
  * @returns the audio element, a preparation line, or the failure message.
  */
 export function AudioBody(props: AudioBodyProps): ReactNode {
-  const { absolutePath, version, t } = props
+  const { absolutePath, t } = props
+  const [src, setSrc] = useState<string | undefined>(undefined)
   const [failed, setFailed] = useState(false)
   const [missing, setMissing] = useState<number | null>(null)
   const addressable = useMemo(() => {
     const base = typeof document === 'undefined' ? '' : document.baseURI
     return base === '' ? undefined : fileMediaUrl(base, absolutePath)
   }, [absolutePath])
-  // The version pins the URL the route would otherwise redirect to: a media
-  // element that has to follow a redirect stalls at 0:00 on mobile browsers.
-  const url = addressable === undefined || version === undefined
-    ? undefined
-    : `${addressable}&v=${encodeURIComponent(version)}`
-  // A media element reports every failure as one opaque error code, so the
-  // status is taken from the same route first: "the file is gone" and "the
-  // browser cannot decode it" need different sentences, and only the status
-  // tells them apart.
+  // The route answers a versionless address with a redirect to the current
+  // version, and a media element does not follow that redirect on every
+  // browser. A HEAD request here follows it in JavaScript, so the element is
+  // handed the versioned URL directly; the route also rotates that version
+  // whenever the file changes, which a cached element never picks up.
   useEffect(() => {
-    if (url === undefined) return
+    if (addressable === undefined) return
     const controller = new AbortController()
+    setSrc(undefined)
     setMissing(null)
     setFailed(false)
-    void fetch(url, { method: 'HEAD', signal: controller.signal }).then(
-      (response) => { if (!response.ok) setMissing(response.status) },
-      () => { /* The element's own error covers an unreachable route. */ },
-    )
+    let retried = false
+    const probe = (): void => {
+      void fetch(addressable, { method: 'HEAD', signal: controller.signal }).then(
+        (response) => {
+          if (response.ok) { setSrc(response.url); return }
+          // A restart window or a dropping host is transient; a 4xx is the file.
+          if (response.status >= 500 && !retried) { retried = true; setTimeout(probe, 1500); return }
+          setMissing(response.status)
+        },
+        () => {
+          if (controller.signal.aborted) return
+          if (!retried) { retried = true; setTimeout(probe, 1500); return }
+          setFailed(true)
+        },
+      )
+    }
+    probe()
     return () => { controller.abort() }
-  }, [url])
+  }, [addressable])
   if (addressable === undefined) return <p className={css.status} role="alert">{t('unsupported')}</p>
-  // The version arrives with the file's metadata; render nothing until then.
-  if (url === undefined) return null
+  // Nothing is shown until the probe names the versioned URL.
+  if (src === undefined && missing === null && !failed) return null
   if (missing !== null) {
     return <p className={css.status} role="alert" data-document-audio-missing={missing}>{t('missing', { status: String(missing) })}</p>
   }
@@ -61,7 +72,7 @@ export function AudioBody(props: AudioBodyProps): ReactNode {
       <audio
         className={css.audio}
         data-document-audio
-        src={url}
+        src={src}
         controls
         preload="metadata"
         onError={() => { setFailed(true) }}
