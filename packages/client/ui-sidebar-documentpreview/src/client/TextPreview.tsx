@@ -390,6 +390,7 @@ export function TextPreview({
         )}
         {content !== undefined && renderSlot('sidebar.right.tab.document', {
           resourceAddress: tab.contentId, absolutePath: displayPath, content, wrap: state.wrap,
+          ...meta.value?.version === undefined ? {} : { version: meta.value.version },
           scrollportRef: bindScrollport, addResource: add, setResources: set,
         }, {
           entryKey: selected.id, hookContext: useTabInfo,

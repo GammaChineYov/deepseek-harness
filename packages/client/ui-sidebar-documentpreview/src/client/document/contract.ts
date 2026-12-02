@@ -43,6 +43,14 @@ export interface DocumentBodyOwner {
    * accepts absolute paths only, and the address may be workspace-relative.
    */
   readonly absolutePath: string
+  /**
+   * The file's version at the metadata read, when it has one. A renderer that
+   * streams bytes through the file route pins this into the URL: the route
+   * otherwise answers the first request with a redirect that adds it, and a
+   * media element on a mobile browser does not follow that redirect, leaving
+   * the player stuck at 0:00.
+   */
+  readonly version?: string | undefined
   /** Ordinary file content or a renderer-owned loading request; text accumulates until eof. */
   readonly content: DocumentContent
   /** The document toolbar's current wrapping preference. */

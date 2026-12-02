@@ -22,13 +22,18 @@ export type AudioBodyProps = DocumentPreviewProps & PropsLocale<'sidebarAudio'>
  * @returns the audio element, a preparation line, or the failure message.
  */
 export function AudioBody(props: AudioBodyProps): ReactNode {
-  const { absolutePath, t } = props
+  const { absolutePath, version, t } = props
   const [failed, setFailed] = useState(false)
   const [missing, setMissing] = useState<number | null>(null)
-  const url = useMemo(() => {
+  const addressable = useMemo(() => {
     const base = typeof document === 'undefined' ? '' : document.baseURI
     return base === '' ? undefined : fileMediaUrl(base, absolutePath)
   }, [absolutePath])
+  // The version pins the URL the route would otherwise redirect to: a media
+  // element that has to follow a redirect stalls at 0:00 on mobile browsers.
+  const url = addressable === undefined || version === undefined
+    ? undefined
+    : `${addressable}&v=${encodeURIComponent(version)}`
   // A media element reports every failure as one opaque error code, so the
   // status is taken from the same route first: "the file is gone" and "the
   // browser cannot decode it" need different sentences, and only the status
@@ -44,7 +49,9 @@ export function AudioBody(props: AudioBodyProps): ReactNode {
     )
     return () => { controller.abort() }
   }, [url])
-  if (url === undefined) return <p className={css.status} role="alert">{t('unsupported')}</p>
+  if (addressable === undefined) return <p className={css.status} role="alert">{t('unsupported')}</p>
+  // The version arrives with the file's metadata; render nothing until then.
+  if (url === undefined) return null
   if (missing !== null) {
     return <p className={css.status} role="alert" data-document-audio-missing={missing}>{t('missing', { status: String(missing) })}</p>
   }
