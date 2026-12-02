@@ -37,6 +37,7 @@ import { apply as registerMarkdown } from './markdown/index.ts'
 import { apply as registerHtml } from './html/index.ts'
 import { apply as registerImage } from './image/index.ts'
 import { apply as registerVideo } from './video/index.ts'
+import { apply as registerAudio } from './audio/index.ts'
 import { apply as registerPdf } from './pdf/index.ts'
 import { apply as registerCode } from './code/index.ts'
 import { apply as registerOffice } from './office/index.ts'
@@ -135,6 +136,7 @@ export function apply(ctx: ClientContext, config: SyncedConfig<DocumentPreviewCo
   registerHtml(ctx)
   registerImage(ctx)
   registerVideo(ctx)
+  registerAudio(ctx)
   registerPdf(ctx)
   registerOffice(ctx, config.office.get() ?? OFFICE_DEFAULTS)
   registerExcel(ctx, config.excel.get() ?? EXCEL_DEFAULTS)

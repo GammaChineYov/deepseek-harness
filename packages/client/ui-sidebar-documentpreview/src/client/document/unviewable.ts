@@ -11,8 +11,9 @@ const UNVIEWABLE_BINARY_EXTENSIONS: readonly string[] = [
   // video containers with no builtin player; the suffixes a browser decodes
   // (.mp4, .m4v, .mov, .webm, .ogv) belong to the video renderer instead
   'avi', 'mkv', 'flv', 'wmv',
-  // audio
-  'mp3', 'wav', 'flac', 'ogg', 'm4a', 'aac', 'wma', 'opus',
+  // audio containers with no builtin player; the suffixes a browser decodes
+  // (.mp3, .m4a, .aac, .wav, .ogg, .oga, .opus, .flac) belong to the audio renderer
+  'wma', 'aiff', 'aif',
   // archives
   'zip', 'gz', 'tgz', 'bz2', 'xz', 'zst', '7z', 'rar', 'tar', 'jar',
   // office documents — `key` stays out: it collides with key/credential files
