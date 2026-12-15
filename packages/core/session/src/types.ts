@@ -470,8 +470,13 @@ export type SurfaceOp =
 export type SurfaceIntent<T extends SurfaceEventType = SurfaceEventType> = {
   surfaceOp: SurfaceOp
 } & (T extends 'assistant/message' ? {
-  /** Assistant messages embed their provider stream instead of citing source events. */
-  sourceEventSeqs?: never
+  /**
+   * Assistant messages embed their provider stream, so an append cites nothing.
+   * A replace still names the single shadowed node it displaces: the fork patch
+   * of 2026-12-08 lets the thought-branch plugin drop a reasoning block with a
+   * surface replace, and that replacement must cite the node it shadows.
+   */
+  sourceEventSeqs?: SessionSeq[]
 } : {
   /** Complete non-empty set of known earlier source-event seqs. */
   sourceEventSeqs?: SessionSeq[]

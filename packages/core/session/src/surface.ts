@@ -317,9 +317,15 @@ function surfaceOpOf(event: SessionEvent): SurfaceOp | undefined {
 export function assertSourceEventReferences(
   event: SessionEvent,
   shadowedSeqs: readonly SessionSeq[],
+  /** Which placement is being validated: an append cites nothing, a replace cites its shadow. */
+  intent: 'append' | 'replace' = 'replace',
 ): void {
   const raw: unknown = event.sourceEventSeqs
-  if (event.type === 'assistant/message' && raw !== undefined) {
+  // Fork patch 2026-12-08 (assistant replace): an appended assistant message
+  // embeds its provider stream and cites nothing, but a replaced one must cite
+  // the single surface node it shadows so the thought-branch plugin can drop a
+  // reasoning block. Only appends keep the rejection.
+  if (event.type === 'assistant/message' && raw !== undefined && intent === 'append') {
     throw new Error('assistant/message embeds its source stream and cannot carry sourceEventSeqs')
   }
   const sources = new Set<SessionSeq>()
@@ -364,6 +370,6 @@ export function validateSurfaceMetadata(event: SessionEvent): SurfaceOp | undefi
     && (op.startSeq >= event.seq || op.endSeq >= event.seq)) {
     throw new Error(`surface replace at seq ${event.seq}: startSeq and endSeq must reference earlier events`)
   }
-  if (op !== undefined) assertSourceEventReferences(event, [])
+  if (op !== undefined) assertSourceEventReferences(event, [], op === 'append' ? 'append' : 'replace')
   return op
 }

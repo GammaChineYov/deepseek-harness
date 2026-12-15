@@ -218,7 +218,7 @@ function planSurfaceEvent(
     return { kind: 'append', seq: event.seq }
   }
   const range = replacementRange(state, surfaceOp)
-  assertSourceEventReferences(event, range.shadowedSeqs)
+  assertSourceEventReferences(event, range.shadowedSeqs, 'replace')
   assertToolResultRewrite(event, range.shadowedSeqs, read)
   assertSystemHeadRewrite(event, state, range.startIdx, range.shadowedSeqs, read)
   return {
