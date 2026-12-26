@@ -7,7 +7,9 @@
  * here owns submission state (phase, claim, attempt).
  */
 import type { Context } from '@deepseek-ai/cordis'
-import type { CommandClaim, ConsumeTokenRequest, PickOutcome, SubmitAttachment, SubmitOutcome } from '@deepseek-ai/dsh-client-input-trigger/client'
+import type {
+  CommandClaim, ConsumeTokenRequest, PickOutcome, SubmitAttachment, SubmitOutcome, TriggerGuard,
+} from '@deepseek-ai/dsh-client-input-trigger/client'
 import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { InboxState } from '@deepseek-ai/dsh-agent/types'
 import type { ObservableSnapshot, SnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -43,7 +45,7 @@ export interface InputTriggerController {
   track(
     draft: string,
     caret: number,
-    guard: { readonly tier: 'plain' | 'claimed' | 'frozen' },
+    guard: TriggerGuard,
     draftRev: number,
   ): void
   /** @param key - intercepted key. @param composing - whether IME composition is active. @returns routing result. */
