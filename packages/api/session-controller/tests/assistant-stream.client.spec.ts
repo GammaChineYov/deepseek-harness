@@ -47,9 +47,10 @@ function messageEvent(
       }),
       stream: [],
     },
-    surfaceOp: surfaceOp === 'append'
-      ? surfaceOp
-      : { ...surfaceOp, startSeq: SessionSeq(surfaceOp.startSeq), endSeq: SessionSeq(surfaceOp.endSeq) },
+    ...surfaceOp === 'append' ? { surfaceOp } : {
+      surfaceOp: { ...surfaceOp, startSeq: SessionSeq(surfaceOp.startSeq), endSeq: SessionSeq(surfaceOp.endSeq) },
+      sourceEventSeqs: [SessionSeq(surfaceOp.startSeq)],
+    },
   })
 }
 

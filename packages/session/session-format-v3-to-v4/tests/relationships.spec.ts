@@ -68,6 +68,18 @@ const retryStart = (changes: Record<string, unknown> = {}) => row('llm/retry-sta
 const dispatch = (type: 'start' | 'end', changes: Record<string, unknown> = {}) => row(type === 'start' ? 'tool/ptc-dispatch-start' : 'tool/ptc-dispatch', { rootCallId: 'root', parentCallId: 'root', subCallId: 'child', name: 'read', arguments: { a: 1, b: 2 }, ...changes })
 
 describe('mandatory V4 lifecycle restoration', () => {
+  it('restores an assistant rewrite after the original step closes without repeating its tool calls', () => {
+    const rows = [...begin(), assistant(), toolCall(), result(), ...end()]
+    const replacement = {
+      ...assistant([call, { type: 'text', text: 'revised' }]),
+      surfaceOp: { op: 'replace', startSeq: 2, endSeq: 2 }, sourceEventSeqs: [2],
+    }
+    expect(reopen(ctx, [...rows, replacement]).messages[0]?.content).toEqual([call, { type: 'text', text: 'revised' }])
+    expect(() => reopen(ctx, [...rows, { ...replacement, sourceEventSeqs: [1] }])).toThrow(/shadowed surface node/)
+    expect(() => reopen(ctx, [...rows, { ...replacement, data: assistant([]).data }])).toThrow(/original step and tool calls/)
+    expect(() => reopen(ctx, [...rows, { ...replacement, data: { ...replacement.data, step: 2 } }])).toThrow(/original step and tool calls/)
+  })
+
   it('retains valid ordinary tool exchanges and open interrupted tails', () => {
     const rows = [...begin(), input(), request(), assistant(), toolCall(), result(), ...end()]
     expect(reopen(ctx, rows).messages.map(message => message.role)).toEqual(['user', 'assistant', 'tool'])

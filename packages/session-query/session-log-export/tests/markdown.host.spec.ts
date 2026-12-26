@@ -365,6 +365,7 @@ describe('formatSessionMarkdown', () => {
         {
           ...assistant(8, [text('REPLACEMENT ASSISTANT')]),
           surfaceOp: { op: 'replace', startSeq: sequence(3), endSeq: sequence(6) },
+          sourceEventSeqs: [sequence(3), sequence(5), sequence(6)],
         },
         {
           ...toolResult(9, 'call-1', [text('REPLACEMENT TOOL OUTPUT')]),

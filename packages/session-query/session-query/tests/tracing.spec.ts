@@ -447,6 +447,7 @@ describe('session event tracing', () => {
         }),
       },
       surfaceOp: { op: 'replace', startSeq: SessionSeq(9), endSeq: SessionSeq(9) },
+      sourceEventSeqs: [SessionSeq(9)],
     }]
     TracePersistence.reset([{ meta: bad, events: malformed }])
     const ctx = await queryContext()

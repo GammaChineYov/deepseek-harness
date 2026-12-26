@@ -426,7 +426,7 @@ describe('SurfaceManager', () => {
           },
         }),
       },
-      { surfaceOp: surfaceOp({ op: 'replace', startSeq: 0, endSeq: 0 }) },
+      { surfaceOp: surfaceOp({ op: 'replace', startSeq: 0, endSeq: 0 }) } as never,
     )).toThrow(/missing 0/)
 
     expect(s.snapshotEvents()).toHaveLength(1)

@@ -34,6 +34,11 @@ function earlier(value: SessionFormatJsonValue | undefined, seq: number, subject
   return coordinate
 }
 
+function advertisedCalls(data: SessionFormatJsonObject): readonly SessionFormatJsonValue[] {
+  const message = record(data['message'], 'assistant message')
+  return array(message['content'], 'assistant content').filter(value => record(value, 'assistant content block')['type'] === 'tool-call')
+}
+
 interface ToolState {
   readonly name: SessionFormatJsonValue | undefined
   readonly arguments: SessionFormatJsonValue | undefined
@@ -157,6 +162,19 @@ class Relationships {
   }
 
   tool(event: SessionFormatEvent, data: SessionFormatJsonObject): void {
+    if (event.type === 'assistant/message' && event['surfaceOp'] !== 'append') {
+      const op = record(event['surfaceOp'], 'assistant replacement')
+      const original = this.artifact.events[earlier(op['startSeq'], event.seq, 'replacement start')]
+      if (op['startSeq'] === op['endSeq'] && original?.type === 'assistant/message') {
+        // A rewrite can follow a closed step. Its calls belong to the original step.
+        const prior = record(original.data, 'original assistant data')
+        if (data['turn'] !== prior['turn'] || data['step'] !== prior['step']
+          || !isDeepStrictEqual(advertisedCalls(data), advertisedCalls(prior))) {
+          throw new SessionFormatError('assistant replacement must preserve its original step and tool calls')
+        }
+        return
+      }
+    }
     if (event.type === 'tool/result' && event['surfaceOp'] !== 'append') {
       this.requireTurn(event.type)
       return

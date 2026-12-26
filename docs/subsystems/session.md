@@ -290,7 +290,7 @@ type SessionEvent<T extends SessionEventType = SessionEventType> = {
 
 `SessionEventType = keyof SessionEventMap`. Because `SessionEventMap` is merge-extensible, switches over `SessionEvent` must NOT use `assertNever` — a plugin-added variant is a valid unknown value; handle the known cases and fall through `default`.
 
-Every surface event requires `surfaceOp`; known log-only events forbid both surface metadata fields. Native unknown or obsolete ignorable envelopes remain opaque. `assistant/message` embeds its provider stream and forbids `sourceEventSeqs`. System, user, and tool surface events may cite a complete non-empty set of unique earlier events when source attribution or replacement coverage requires it. A `tool/result` may carry `data.error` only when its message has `isError: true`; failure identity remains optional for failed results.
+Every surface event requires `surfaceOp`; known log-only events forbid both surface metadata fields. Native unknown or obsolete ignorable envelopes remain opaque. Surface events that cite sources list a non-empty set of unique earlier events in `sourceEventSeqs`. A `tool/result` may carry `data.error` only when its message has `isError: true`; failure identity remains optional for failed results.
 
 <a id="surface-types"></a>
 
@@ -304,8 +304,8 @@ Message-producing types (`SurfaceEventType`: `system/message`, `developer/messag
 /**
  * The subset of {@link SessionEventType} values whose events produce LLM
  * messages and are eligible to appear on the ordered surface. Only these
- * event types may carry {@link SurfaceOp}; system, user, and tool events may also cite
- * earlier sources through {@link SessionEvent.sourceEventSeqs}.
+ * event types may carry {@link SurfaceOp}. Replacements must cite every
+ * shadowed node through {@link SessionEvent.sourceEventSeqs}.
  */
 type SurfaceEventType =
   | 'system/message'
@@ -345,20 +345,16 @@ type SurfaceOp =
  * Surface placement and cited source-event seqs for {@link Session.append}. Required on
  * message-producing events and forbidden on log-only events.
  */
-type SurfaceIntent<T extends SurfaceEventType = SurfaceEventType> = {
-  surfaceOp: SurfaceOp
-} & (T extends 'assistant/message' ? {
-  /** Assistant messages embed their provider stream instead of citing source events. */
-  sourceEventSeqs?: never
-} : {
-  /** Complete non-empty set of known earlier source-event seqs. */
-  sourceEventSeqs?: SessionSeq[]
-})
+type SurfaceIntent<T extends SurfaceEventType = SurfaceEventType> =
+  T extends 'assistant/message'
+    ? | { surfaceOp: 'append'; sourceEventSeqs?: never }
+      | { surfaceOp: Exclude<SurfaceOp, 'append'>; sourceEventSeqs: SessionSeq[] }
+    : { surfaceOp: SurfaceOp; sourceEventSeqs?: SessionSeq[] }
 ```
 
 Required for `SurfaceEventType` events — every message-producing event must declare how it joins the surface, the sole source of derived model history. A human-facing transcript is the other projection and reads the log's append-origin events instead, because the surface deliberately shadows the ranges a replacement summarizes (`isAppendSurfaceEvent` in [dsh-session](../../packages/core/session/README.md)). Non-surface types reject it at compile time.
 
-`assistant/message` cannot carry `sourceEventSeqs`; its `stream` owns exact provider evidence. Other surface events omit the field when they cite no earlier event and use a complete non-empty list when they do.
+An `assistant/message` embeds the provider stream in `stream`. An append forbids `sourceEventSeqs`. A replacement requires this field to cite every shadowed node.
 
 <a id="plugin-owned-message-projections"></a>
 ### Plugin-owned message projections

@@ -44,7 +44,6 @@ import type {
   SessionId,
   SessionSeqCursor,
   SurfaceEventType,
-  SurfaceOp,
 } from '@deepseek-ai/dsh-session/types'
 import { SESSION_FORMAT_VERSION, SessionSeq } from '@deepseek-ai/dsh-session/types'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
@@ -102,7 +101,7 @@ type FixtureEventInput = {
   [K in SessionEventType]: {
     type: K
     data: K extends 'assistant/message' ? FixtureAssistantMessageData : SessionEventMap[K]
-  } & (K extends SurfaceEventType ? { surfaceOp: SurfaceOp } : { surfaceOp?: never })
+  } & (K extends SurfaceEventType ? { surfaceOp: 'append' } : { surfaceOp?: never })
 }[SessionEventType]
 
 /** One fixture-authored event as an appender supplies it; the log adds time and sequence. */
@@ -110,7 +109,7 @@ type FixtureStoredEventInput = {
   [K in SessionEventType]: {
     type: K
     data: SessionEventMap[K]
-  } & (K extends SurfaceEventType ? { surfaceOp: SurfaceOp } : { surfaceOp?: never })
+  } & (K extends SurfaceEventType ? { surfaceOp: 'append' } : { surfaceOp?: never })
 }[SessionEventType]
 
 /** One fixture-authored event with its timestamp, before the log assigns its sequence. */
@@ -119,7 +118,7 @@ type FixtureAuthoredEvent = {
     type: K
     time: number
     data: SessionEventMap[K]
-  } & (K extends SurfaceEventType ? { surfaceOp: SurfaceOp } : { surfaceOp?: never })
+  } & (K extends SurfaceEventType ? { surfaceOp: 'append' } : { surfaceOp?: never })
 }[SessionEventType]
 
 /**

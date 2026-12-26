@@ -37,11 +37,14 @@ export type DeepSeekSessionLogWireSurfaceOp =
   | 'append'
   | { readonly op: 'replace'; readonly startSeq: number; readonly endSeq: number }
 
-/**
- * One canonical event translated to raw JSON primitives for upload. Surface
- * events require an operation; system, user, and tool events may cite sources.
- * Assistant provider metadata is embedded in its data; log-only events carry neither field.
- */
+/** Assistant replacements cite shadowed nodes while appends embed only the stream. */
+type WireSurfaceIntent<T extends SurfaceEventType> =
+  T extends 'assistant/message'
+    ? | { readonly surfaceOp: 'append'; readonly sourceEventSeqs?: never }
+      | { readonly surfaceOp: Exclude<DeepSeekSessionLogWireSurfaceOp, 'append'>; readonly sourceEventSeqs: readonly number[] }
+    : { readonly surfaceOp: DeepSeekSessionLogWireSurfaceOp; readonly sourceEventSeqs?: readonly number[] }
+
+/** One canonical event translated to raw JSON primitives for upload. */
 export type DeepSeekSessionLogWireEvent = {
   [K in SessionEvent['type']]: {
     readonly type: K
@@ -49,13 +52,7 @@ export type DeepSeekSessionLogWireEvent = {
     readonly time: number
     readonly data: JsonValue
     readonly ignorable?: true
-  } & (K extends SurfaceEventType ? {
-    readonly surfaceOp: DeepSeekSessionLogWireSurfaceOp
-  } & (K extends 'assistant/message' ? {
-    readonly sourceEventSeqs?: never
-  } : {
-    readonly sourceEventSeqs?: readonly number[]
-  }) : {
+  } & (K extends SurfaceEventType ? WireSurfaceIntent<K> : {
     readonly surfaceOp?: never
     readonly sourceEventSeqs?: never
   })
