@@ -41,7 +41,7 @@ Web **设置 → 通用 → 在使用官方模型 API 时上传 Session Log** �
 <a id="request-field"></a>
 ## 请求字段
 
-对于携带存活 `sessionId` 且发往[符合条件的模型端点](#configuration)的请求，插件会折叠该确切会话格式代的最大已接受水位，对 `Session.events` 取快照，并发送水位之后能放进 `maxBytes` 的最长连续事件段。进程内 fold 会让每条事件只被扫描一次并增量消费后续追加；重启与 HMR（热模块替换）会从持久日志重建它。版本 1 字段包含 `sessionFormatVersion`、原始会话 header（仅 seeded Session 携带 `seedLength`）、数值型 `afterSeq` 与 `throughSeq`，以及每个已转换为原始数值 envelope 字段的完整规范事件。只有记录的会话 id 与格式代均匹配请求来源时水位才生效，因此 fork 会话会忽略从父会话继承的水位。表层事件必须携带 `surfaceOp`，替换范围使用数值型 `startSeq` 与 `endSeq`；仅 system、user 与 tool 事件可以携带 `sourceEventSeqs`。assistant 的提供方元数据保留在内嵌流中，只出现在日志中的事件不携带这两个元数据字段。
+对于携带存活 `sessionId` 且发往[符合条件的模型端点](#configuration)的请求，插件会折叠该确切会话格式代的最大已接受水位，对 `Session.events` 取快照，并发送水位之后能放进 `maxBytes` 的最长连续事件段。进程内 fold 会让每条事件只被扫描一次并增量消费后续追加；重启与 HMR（热模块替换）会从持久日志重建它。版本 1 字段包含 `sessionFormatVersion`、原始会话 header（仅 seeded Session 携带 `seedLength`）、数值型 `afterSeq` 与 `throughSeq`，以及每个已转换为原始数值 envelope 字段的完整规范事件。只有记录的会话 id 与格式代均匹配请求来源时水位才生效，因此 fork 会话会忽略从父会话继承的水位。表层事件必须携带 `surfaceOp`，替换范围使用数值型 `startSeq` 与 `endSeq`。assistant 替换事件在 `sourceEventSeqs` 中引用被替换的节点，追加事件省略该字段。assistant 的提供方元数据保留在内嵌流中，只出现在日志中的事件不携带这两个元数据字段。
 
 每个字段还携带 `environment` 块：包含宿主事实（`appVersion`、`osName`、`appArch`，以及宿主可提供时的 `osVersion`、`osVersionFull`、`osBuild`、`osArch`），以及可用时实际执行 shell 的实现与版本（`shellImpl`、`shellVersion`）和该 Session 解析出的沙箱事实（`sandboxMode`、`sandboxRunner`、`sandboxEnforcement`）。共享 OTel 服务提供这些可选执行事实；后台探测尚未完成时，首个符合条件的请求可能省略这些事实。成员不可用时会被省略；其来源、限制与示例值由[协议扩展参考](../../../docs/deepseek-llm-api-wire-extensions.zh.md)定义。超过上限的积压会分多次已接受的请求补传，每次都从上一次的 `throughSeq` 之后继续。第一条待发事件本身就超过上限时，请求会省略 `dsh_session_log`，插件对每个阻塞事件只记录一次告警，水位停在该事件之前，直到 `maxBytes` 能容纳它。运行时根本无法序列化的超大事件也按同样方式处理，且任何 `maxBytes` 都无法容纳它。
 

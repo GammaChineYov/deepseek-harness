@@ -13896,7 +13896,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SurfaceIntent',
-    declaration: 'export type SurfaceIntent<T extends SurfaceEventType = SurfaceEventType> = {\n    surfaceOp: SurfaceOp;\n} & (T extends \'assistant/message\' ? {\n    sourceEventSeqs?: never;\n} : {\n    sourceEventSeqs?: SessionSeq[];\n});',
+    declaration: 'export type SurfaceIntent<T extends SurfaceEventType = SurfaceEventType> = T extends \'assistant/message\' ? {\n    surfaceOp: \'append\';\n    sourceEventSeqs?: never;\n} | {\n    surfaceOp: Exclude<SurfaceOp, \'append\'>;\n    sourceEventSeqs: SessionSeq[];\n} : {\n    surfaceOp: SurfaceOp;\n    sourceEventSeqs?: SessionSeq[];\n};',
   },
   {
     name: 'SurfaceOp',

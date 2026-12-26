@@ -337,7 +337,7 @@ describe('canonical event-local surface metadata', () => {
       await expect(accept(ctx, { ...userEvent(), surfaceOp } as unknown as SessionEvent)).rejects.toThrow(/invalid replace surfaceOp/)
     })
 
-    it(path + ' requires markers and forbids non-surface and assistant source-event references', async () => {
+    it(path + ' requires markers and forbids references on log-only events and assistant appends', async () => {
       const ctx = await memoryContext()
       const { surfaceOp: _op, ...markerless } = userEvent()
       await expect(accept(ctx, markerless as SessionEvent)).rejects.toThrow(/requires a surfaceOp marker/)
@@ -381,6 +381,30 @@ describe('canonical event-local surface metadata', () => {
     }
   })
 
+  it('requires all shadowed nodes in assistant replacements and retains them on replay', async () => {
+    const ctx = await memoryContext()
+    const session = await fixtureSession(ctx, id)
+    const user = session.append('user/message', userEvent().data, { surfaceOp: 'append' })
+    const first = session.append('assistant/message', {
+      turn: 1, step: 1, stream: [],
+      message: createMessage({
+        role: 'assistant', content: [], source: { kind: 'model', provider: 'mock', model: 'mock' },
+      }),
+    }, { surfaceOp: 'append' })
+    const surfaceOp = { op: 'replace', startSeq: first.seq, endSeq: first.seq } as const
+    expect(() => session.append('assistant/message', first.data, { surfaceOp, sourceEventSeqs: [user.seq] }))
+      .toThrow(/must include every shadowed surface node/)
+    expect(() => session.append('assistant/message', { ...first.data, step: 2 }, { surfaceOp, sourceEventSeqs: [first.seq] }))
+      .toThrow(/original step and tool calls/)
+    expect(session.surface.nodes).toEqual([user.seq, first.seq])
+    const next = session.append('assistant/message', first.data, { surfaceOp, sourceEventSeqs: [first.seq] })
+    const { sourceEventSeqs: _sources, ...uncited } = next
+    expect(() => adoptSessionEvent(uncited as SessionEvent)).toThrow(/replacement requires sourceEventSeqs/)
+    const restored = fixtureRestored(ctx, id, session.snapshotEvents(), header, SessionLogOffset(0), 'detached')
+    expect(restored.surface.nodes).toEqual([user.seq, next.seq])
+    expect(restored.eventAt(next.seq)?.sourceEventSeqs).toEqual([first.seq])
+  })
+
   it('requires system placement and preserves system data and source-event references on head replacements', async () => {
     const ctx = await memoryContext()
     const session = await fixtureSession(ctx, id)
@@ -410,7 +434,7 @@ describe('canonical event-local surface metadata', () => {
     expect(snapshotSessionEvent(event)).toEqual(event)
   })
 
-  it('requires surface intent on event variants and forbids assistant source-event references in types', () => {
+  it('requires surface intent and permits assistant references only on replacements', () => {
     expectTypeOf<SurfaceEvent>().toEqualTypeOf<SessionEvent<SurfaceEventType>>()
     expectTypeOf<Omit<SessionEvent<'user/message'>, 'surfaceOp'>>().not.toExtend<SessionEvent<'user/message'>>()
     expectTypeOf<{ surfaceOp: 'append'; sourceEventSeqs: SessionSeq[] }>().not.toExtend<SurfaceIntent<'assistant/message'>>()
@@ -418,10 +442,13 @@ describe('canonical event-local surface metadata', () => {
     expectTypeOf<SessionEvent<'system/message'>['surfaceOp']>().toEqualTypeOf<SurfaceOp>()
     expectTypeOf<SurfaceIntent<'system/message'>['sourceEventSeqs']>().toEqualTypeOf<SessionSeq[] | undefined>()
     expectTypeOf<SessionEvent<'user/message'>['surfaceOp']>().toEqualTypeOf<SurfaceOp>()
-    expectTypeOf<SessionEvent<'assistant/message'>['sourceEventSeqs']>().toEqualTypeOf<undefined>()
+    type Assistant = SessionEvent<'assistant/message'>
+    expectTypeOf<Extract<Assistant, { surfaceOp: 'append' }>['sourceEventSeqs']>().toEqualTypeOf<undefined>()
     expectTypeOf<SessionEvent<'turn/start'>['surfaceOp']>().toEqualTypeOf<undefined>()
     expectTypeOf<SessionEvent<'turn/start'>['sourceEventSeqs']>().toEqualTypeOf<undefined>()
-    expectTypeOf<SurfaceIntent<'assistant/message'>['sourceEventSeqs']>().toEqualTypeOf<undefined>()
+    type Replace = Exclude<SurfaceOp, 'append'>
+    expectTypeOf<Extract<Assistant, { surfaceOp: Replace }>['sourceEventSeqs']>().toEqualTypeOf<SessionSeq[]>()
+    expectTypeOf<{ surfaceOp: Replace }>().not.toExtend<SurfaceIntent<'assistant/message'>>()
     expectTypeOf<Extract<SurfaceOp, { op: 'replace' }>['startSeq']>().toEqualTypeOf<SessionSeq>()
     expectTypeOf<Extract<SurfaceOp, { op: 'replace' }>['endSeq']>().toEqualTypeOf<SessionSeq>()
   })

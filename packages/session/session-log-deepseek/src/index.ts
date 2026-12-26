@@ -117,11 +117,17 @@ function wireEvent(event: SessionEvent): DeepSeekSessionLogWireEvent {
       return {
         ...common,
         type: event.type,
-        surfaceOp: wireSurfaceOp(event.surfaceOp),
+        surfaceOp: event.surfaceOp === 'append' ? 'append' : wireReplacement(event.surfaceOp),
         ...event.sourceEventSeqs === undefined ? {} : { sourceEventSeqs: event.sourceEventSeqs.map(Number) },
       }
     case 'assistant/message':
-      return { ...common, type: event.type, surfaceOp: wireSurfaceOp(event.surfaceOp) }
+      if (event.surfaceOp === 'append') return { ...common, type: event.type, surfaceOp: 'append' }
+      return {
+        ...common,
+        type: event.type,
+        surfaceOp: wireReplacement(event.surfaceOp),
+        sourceEventSeqs: event.sourceEventSeqs.map(Number),
+      }
     default: {
       // Restored unknown ignorable records are opaque, not current surface events.
       if (!KNOWN_SESSION_EVENT_TYPES.has(event.type) && event.ignorable === true) {
@@ -137,10 +143,8 @@ function wireEvent(event: SessionEvent): DeepSeekSessionLogWireEvent {
   }
 }
 
-function wireSurfaceOp(op: SurfaceOp): DeepSeekSessionLogWireSurfaceOp {
-  return op === 'append'
-    ? op
-    : { op: 'replace', startSeq: Number(op.startSeq), endSeq: Number(op.endSeq) }
+function wireReplacement(op: Exclude<SurfaceOp, 'append'>): Exclude<DeepSeekSessionLogWireSurfaceOp, 'append'> {
+  return { op: 'replace', startSeq: Number(op.startSeq), endSeq: Number(op.endSeq) }
 }
 
 /**

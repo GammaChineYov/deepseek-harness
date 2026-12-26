@@ -222,7 +222,7 @@ Stage 之前先执行 V3 物理解码与 header 校验。Stage 按上述规范�
 | System 消息 | 要求正 turn／step、非空 id、system 角色、数组 content 和 system-prompt 来源。检查已知 text／reasoning、tool-call 及 image 字段；拒绝已退役 tool-result wrapper。额外 JSON 元数据及可通过合并扩展的 block kind 不会被全局删除。 |
 | 生产者归属 | 被解释的消息槽要求对象 source，以及非空且不是 `plugin` 的 kind。未知归属和自有 JSON 元数据保留；这不授予生产者运行时权限。 |
 
-五种表面事件都要求 `surfaceOp`。存在的 `sourceEventSeqs` 必须是非空数组，包含互异、更早、非负的安全整数序号；`assistant/message` 必须省略它。由于替换必须引用全部移除节点，assistant 事件自身不能替换表面区间。已知纯日志事件不能携带任一字段。替换对象只能包含 `op: 'replace'`、`startSeq` 与 `endSeq`；旧端点名、混合写法及额外键均被拒绝。
+五种表面事件都要求 `surfaceOp`。存在的 `sourceEventSeqs` 必须是非空数组，包含互异、更早、非负的安全整数序号。`assistant/message` 追加时省略该字段，替换时引用全部移除节点。已知纯日志事件不能携带任一字段。替换对象只能包含 `op: 'replace'`、`startSeq` 与 `endSeq`；旧端点名、混合写法及额外键均被拒绝。
 
 Request-header config 要求非空 provider／model 字符串；存在的 reasoning effort 为非空字符串。`reason` 为 `initial`、`resume`、`change` 或 `series`，存在的 `startsSeries` 为 true。Adapter-default 标记只能使用 `reasoningEffort` 与 `maxTokens`，值均为 true，且对应 config 值必须存在。这些检查不执行任意工具 JSON schema。
 
@@ -236,7 +236,7 @@ System image 接纳要求非空 attachment id、PNG／JPEG／WebP／GIF MIME 类
 | 所有者 | 必需关系 |
 |---|---|
 | `turn/start`、`turn/end`、`step/start`、`step/end` | Turn／step 编号有序，开放所有者匹配，turn／step 不重叠，结束边界不遗留已声明或已开始但未解决的工具调用。未完成尾部保持开放。 |
-| `assistant/message`、`tool/call`、追加的 `tool/result` | 匹配开放 step；声明的调用 id 唯一，开始保留 name／arguments，结果结算一个已声明调用。开始之前的结果必须是精确获准的 `TOOL_NOT_STARTED` 修复。工具结果的表面替换要求开放 turn，不重放原始调用生命周期。 |
+| `assistant/message`、`tool/call`、追加的 `tool/result` | assistant 改写单个 assistant 节点时必须保留原 turn、step 和声明的工具调用，允许在该 step 结束后改写。其余事件匹配开放 step。声明的调用 id 唯一，开始保留 name／arguments，结果结算一个已声明调用。开始之前的结果必须是精确获准的 `TOOL_NOT_STARTED` 修复。工具结果的表面替换要求开放 turn，不重放原始调用生命周期。 |
 | `system/message`、`developer/message`、`assistant/attempt` | 匹配开放 turn 与 step。Request header 和 context 要求开放 turn。 |
 | `tool/ptc-dispatch-start`、`tool/ptc-dispatch` | 要求开放 turn、唯一 sub-call 开始与结算、稳定的 root／parent／name／arguments，以及属于同一 root 的嵌套 parent。 |
 | `llm/retry`、`llm/retry-started` | 匹配当前请求 provider 和 turn／step，每条策略链的尝试连续、retry 身份稳定，每次 start 匹配一个先前已调度的尝试。 |

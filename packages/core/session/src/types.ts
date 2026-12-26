@@ -434,8 +434,8 @@ export type SessionEventType = keyof SessionEventMap
 /**
  * The subset of {@link SessionEventType} values whose events produce LLM
  * messages and are eligible to appear on the ordered surface. Only these
- * event types may carry {@link SurfaceOp}; system, user, and tool events may also cite
- * earlier sources through {@link SessionEvent.sourceEventSeqs}.
+ * event types may carry {@link SurfaceOp}. Replacements must cite every
+ * shadowed node through {@link SessionEvent.sourceEventSeqs}.
  */
 export type SurfaceEventType =
   | 'system/message'
@@ -468,15 +468,11 @@ export type SurfaceOp =
  * Surface placement and cited source-event seqs for {@link Session.append}. Required on
  * message-producing events and forbidden on log-only events.
  */
-export type SurfaceIntent<T extends SurfaceEventType = SurfaceEventType> = {
-  surfaceOp: SurfaceOp
-} & (T extends 'assistant/message' ? {
-  /** Assistant messages embed their provider stream instead of citing source events. */
-  sourceEventSeqs?: never
-} : {
-  /** Complete non-empty set of known earlier source-event seqs. */
-  sourceEventSeqs?: SessionSeq[]
-})
+export type SurfaceIntent<T extends SurfaceEventType = SurfaceEventType> =
+  T extends 'assistant/message'
+    ? | { surfaceOp: 'append'; sourceEventSeqs?: never }
+      | { surfaceOp: Exclude<SurfaceOp, 'append'>; sourceEventSeqs: SessionSeq[] }
+    : { surfaceOp: SurfaceOp; sourceEventSeqs?: SessionSeq[] }
 
 /** One positional event call proposed for append, without assigned sequence or time. */
 export type SessionEventInput = {

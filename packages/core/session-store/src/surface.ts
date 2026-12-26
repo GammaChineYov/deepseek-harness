@@ -219,6 +219,18 @@ function planSurfaceEvent(
   }
   const range = replacementRange(state, surfaceOp)
   assertSourceEventReferences(event, range.shadowedSeqs)
+  if (event.type === 'assistant/message' && surfaceOp.startSeq === surfaceOp.endSeq) {
+    const prior = read(surfaceOp.startSeq)
+    if (prior?.type === 'assistant/message' && (
+      prior.data.turn !== event.data.turn || prior.data.step !== event.data.step
+      || !isDeepEqualJson(
+        prior.data.message.content.filter(block => block.type === 'tool-call'),
+        event.data.message.content.filter(block => block.type === 'tool-call'),
+      )
+    )) {
+      throw new Error('assistant replacement must preserve its original step and tool calls')
+    }
+  }
   assertToolResultRewrite(event, range.shadowedSeqs, read)
   assertSystemHeadRewrite(event, state, range.startIdx, range.shadowedSeqs, read)
   return {

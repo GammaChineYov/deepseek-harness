@@ -613,6 +613,7 @@ describe('malformed replay and listener lifecycle', () => {
         }),
       },
       surfaceOp: { op: 'replace', startSeq: head, endSeq: head },
+      sourceEventSeqs: [head],
     })
     expectRepeatedFailure(
       meter(),

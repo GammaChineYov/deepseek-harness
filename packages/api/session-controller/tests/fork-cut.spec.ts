@@ -16,7 +16,7 @@ const sessionId = brandString<SessionId>('source')
 const mid = (id: string): MessageId => brandString<MessageId>(id)
 
 /** One event of a log under construction; `log` assigns the seq and time. */
-type Draft = { readonly [K in SessionEvent['type']]: Omit<SessionEvent<K>, 'seq' | 'time'> }[SessionEvent['type']]
+type Draft<E extends SessionEvent = SessionEvent> = E extends SessionEvent ? Omit<E, 'seq' | 'time'> : never
 
 const message = (id: string, source: MessageSource = { kind: 'user' }) =>
   ({ ...createUserMessage({ content: [{ type: 'text', text: id }], source }), id: mid(id) })

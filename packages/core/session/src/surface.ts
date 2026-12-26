@@ -319,8 +319,13 @@ export function assertSourceEventReferences(
   shadowedSeqs: readonly SessionSeq[],
 ): void {
   const raw: unknown = event.sourceEventSeqs
-  if (event.type === 'assistant/message' && raw !== undefined) {
-    throw new Error('assistant/message embeds its source stream and cannot carry sourceEventSeqs')
+  if (event.type === 'assistant/message') {
+    if (event.surfaceOp === 'append' && raw !== undefined) {
+      throw new Error('assistant/message embeds its source stream and cannot carry sourceEventSeqs on append')
+    }
+    if (event.surfaceOp !== 'append' && raw === undefined) {
+      throw new Error(`assistant/message replacement requires sourceEventSeqs; missing ${event.surfaceOp.startSeq}`)
+    }
   }
   const sources = new Set<SessionSeq>()
   if (raw !== undefined) {

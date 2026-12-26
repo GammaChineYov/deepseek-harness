@@ -129,7 +129,7 @@ describe('incremental DeepSeek session-log upload', () => {
       .toEqualTypeOf<number | undefined>()
   })
 
-  it('requires surface placement and restricts sources to non-assistant surface wire events', () => {
+  it('requires surface placement and permits assistant sources only for replacements', () => {
     type System = Extract<DeepSeekSessionLogWireEvent, { type: 'system/message' }>
     type Assistant = Extract<DeepSeekSessionLogWireEvent, { type: 'assistant/message' }>
     type User = Extract<DeepSeekSessionLogWireEvent, { type: 'user/message' }>
@@ -141,7 +141,8 @@ describe('incremental DeepSeek session-log upload', () => {
     expectTypeOf<Assistant['surfaceOp']>().toEqualTypeOf<DeepSeekSessionLogWireSurfaceOp>()
     expectTypeOf<User['surfaceOp']>().toEqualTypeOf<DeepSeekSessionLogWireSurfaceOp>()
     expectTypeOf<Tool['surfaceOp']>().toEqualTypeOf<DeepSeekSessionLogWireSurfaceOp>()
-    expectTypeOf<Assistant['sourceEventSeqs']>().toEqualTypeOf<undefined>()
+    expectTypeOf<Extract<Assistant, { surfaceOp: 'append' }>['sourceEventSeqs']>().toEqualTypeOf<undefined>()
+    expectTypeOf<Extract<Assistant, { surfaceOp: Replace }>['sourceEventSeqs']>().toEqualTypeOf<readonly number[]>()
     expectTypeOf<LogOnly['sourceEventSeqs']>().toEqualTypeOf<undefined>()
     expectTypeOf<LogOnly['surfaceOp']>().toEqualTypeOf<undefined>()
     expectTypeOf<User['sourceEventSeqs']>().toEqualTypeOf<readonly number[] | undefined>()
@@ -166,7 +167,7 @@ describe('incremental DeepSeek session-log upload', () => {
     expect(prepared.fields.dsh_session_log?.events).toEqual(session.snapshotEvents())
   })
 
-  it('uploads Assistant provider metadata only through its embedded stream', async () => {
+  it('uploads assistant streams and cites shadowed nodes only for replacements', async () => {
     const { ctx, session } = await harness('wire-assistant')
     const assistant = session.append('assistant/message', {
       turn: 1,
@@ -177,6 +178,10 @@ describe('incremental DeepSeek session-log upload', () => {
       }),
       stream: [{ type: 'text-chunks', time0: 1, index: 0, dt: [], texts: ['Answer'] }],
     }, { surfaceOp: 'append' })
+    const replacement = session.append('assistant/message', assistant.data, {
+      surfaceOp: { op: 'replace', startSeq: assistant.seq, endSeq: assistant.seq },
+      sourceEventSeqs: [assistant.seq],
+    })
     const prepared = await ctx.deepseekLlmApiExtensions.prepare({
       body: body(), ...endpoint, sessionId: session.id,
     })
@@ -186,7 +191,7 @@ describe('incremental DeepSeek session-log upload', () => {
       time: assistant.time,
       data: assistant.data,
       surfaceOp: 'append',
-    }])
+    }, replacement])
   })
 
   it('uploads system append and replacement placement with unchanged data and source-event references', async () => {
