@@ -4,6 +4,7 @@
 import { AttachmentId } from '@deepseek-ai/dsh-attachment'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { InputTriggerService, type CandidateRequest } from '@deepseek-ai/dsh-client-input-trigger/client'
 import type { FileUploadValue } from '@deepseek-ai/dsh-client-file-upload/client'
 import { makeTranslate, SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -86,6 +87,40 @@ function draftFile(name = 'notes.txt'): File {
 
 beforeEach(() => { localStorage.clear() })
 afterEach(() => { vi.restoreAllMocks() })
+
+it('refreshes an unchanged @ query with ordered draft ids and kinds only', async () => {
+  const b = await bench()
+  try {
+    const { ctx } = b.runtime
+    await ctx.plugin(InputTriggerService).await()
+    const requests: CandidateRequest[] = []
+    ctx.effect(() => ctx.get('inputTriggers')!.registerSource({
+      trigger: '@', name: 'drafts', onPick: () => undefined,
+      candidates: (_session, request) => {
+        requests.push(request)
+        return Promise.resolve([{ name: 'draft' }])
+      },
+    }))
+    b.behavior().uploadFile = () => Promise.resolve({ ok: true, value: uploadValue('notes.txt') })
+    const [file, image] = b.root.createDrafts(sessionId(), [
+      draftFile(), new File([Uint8Array.of(9)], 'pic.png', { type: 'image/png' }),
+    ], true)
+    if (!file || !image) throw new Error('drafts missing')
+    b.shell.setDraft('@pic')
+    b.shell.addAttachments([file.id, image.id])
+    b.shell.removeAttachment(file.id)
+    b.shell.removeAttachment(image.id)
+    expect(requests.map(request => request.attachments)).toEqual([
+      [],
+      [{ id: file.id, kind: 'file' }, { id: image.id, kind: 'image' }],
+      [{ id: image.id, kind: 'image' }],
+      [],
+    ])
+    expect(requests.map(request => request.signal.aborted)).toEqual([true, true, true, false])
+  } finally {
+    await b.runtime.dispose()
+  }
+})
 
 describe('draft attachments across a Session switch', () => {
   it('holds the Session without its connection and keeps the same composer and attachments', async () => {

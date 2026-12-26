@@ -5,6 +5,7 @@
  */
 import type { Context } from '@deepseek-ai/cordis'
 import type { CommandPopup } from '@deepseek-ai/dsh-client-commands/client'
+import type { TriggerGuard } from '@deepseek-ai/dsh-client-input-trigger/client'
 import type { InboxState } from '@deepseek-ai/dsh-agent/types'
 import type { SessionEventLikeEntry, SessionEventSource, SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionSeq } from '@deepseek-ai/dsh-session/types'
@@ -43,6 +44,8 @@ export interface SessionInputDeps {
   messageSubmitted?: (submission: MessageSubmission) => void
   /** Enter adjudication face resolver; absent/undefined answer = every '/' line falls to the default sink. */
   inputTriggers?: (() => InputTriggerController | undefined) | undefined
+  /** Project the live draft ids for candidate sources without serializing the files. */
+  triggerAttachments?: (ids: readonly DraftAttachmentId[]) => NonNullable<TriggerGuard['attachments']>
   /** PopupSelect shell face resolver (dismissal on submit lock / escape). */
   popup?: (() => CommandPopup | undefined) | undefined
   /** Agent Inbox projection; its next-turn list is overlaid onto InputState.queue. */
@@ -244,10 +247,17 @@ export class SessionInputShell implements SessionInput {
       this.rev += 1
       this.dispatchRun(({ type: 'draft-changed', command: this.projection.command }))
     }
+    this.trackTriggers()
+  }
+
+  private trackTriggers(): void {
     const caret = this.projection.caret
     if (caret !== null) {
       this.deps.inputTriggers?.()?.track(
-        this.projection.detectText, caret, { tier: guardOf(this.core.state.phase) }, this.rev,
+        this.projection.detectText, caret, {
+          tier: guardOf(this.core.state.phase),
+          ...(this.attachmentIds.length > 0 ? { attachments: this.deps.triggerAttachments?.(this.attachmentIds) } : {}),
+        }, this.rev,
       )
     }
   }
@@ -959,7 +969,9 @@ export class SessionInputShell implements SessionInput {
 
   private publish(): void {
     const next = this.compose()
+    const attachmentsChanged = this.snapshot.attachmentIds !== next.attachmentIds
     this.state.set(next)
+    if (attachmentsChanged) this.trackTriggers()
     const draft = this.draftSnapshot
     if (draft !== this.lastPublishedDraft) {
       this.lastPublishedDraft = draft

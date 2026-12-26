@@ -84,6 +84,7 @@ export class InputTriggerController {
 
   /** The authoritative hit: single truth for span CAS material (menu snapshot never carries it alone). */
   private hit: TriggerHit | null = null
+  private attachments: NonNullable<TriggerGuard['attachments']> = []
   /** Focus restoration alone must not reopen a dismissed menu. */
   private dismissed: DismissedHit | null = null
   /** Whether the open menu was reached by a drill pick; cleared with the menu. */
@@ -115,9 +116,18 @@ export class InputTriggerController {
    */
   track(draft: string, caret: number, guard: TriggerGuard, draftRev: number): void {
     if (this.disposed) return
+    const previous = this.attachments
+    this.attachments = guard.attachments ?? []
+    const changed = previous.length !== this.attachments.length || previous.some(({ id, kind }, index) => {
+      const current = this.attachments[index]
+      return id !== current?.id || kind !== current.kind
+    })
     const launched = this.launcher.getSnapshot() !== null
     // Focus can report the same caret repeatedly, even inside a typed trigger.
-    if (launched && guard.tier !== 'frozen' && this.hit && sameCaret(this.hit.span, caret, draftRev)) return
+    if (launched && guard.tier !== 'frozen' && this.hit && sameCaret(this.hit.span, caret, draftRev)) {
+      if (changed) this.refreshOpenMenu()
+      return
+    }
     this.clearLauncher()
     const raw = detectTrigger(draft, caret, guard)
     if (raw === null) {
@@ -137,7 +147,7 @@ export class InputTriggerController {
       this.dismissed = null
     }
     const prev = this.menu.getSnapshot()
-    if (!launched && prev.open && prev.hit !== null && sameToken(prev.hit, hit)) return
+    if (!changed && !launched && prev.open && prev.hit !== null && sameToken(prev.hit, hit)) return
     const roster = this.deps.roster.sources(hit.trigger)
     if (roster.length === 0) {
       this.reduce({ type: 'close' })
@@ -525,6 +535,7 @@ export class InputTriggerController {
         try {
           items = await source.candidates(projection, {
             query: hit.query, quoted: hit.quoted, position: hit.position, drilled: this.drilled, signal,
+            attachments: this.attachments,
             refreshAfter: (ms) => { delay = ms },
           })
         } catch (error) {

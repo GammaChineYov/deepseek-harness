@@ -222,6 +222,8 @@ export interface SubmitEnvelope {
 /** Candidate request for one source in the open menu. */
 export interface CandidateRequest {
   readonly query: string
+  /** Draft order and kind only. Files and preview URLs stay with the composer. */
+  readonly attachments?: readonly { readonly id: string; readonly kind: 'image' | 'file' }[]
   /** Whether the active @file token is an open quoted path. */
   readonly quoted?: boolean
   readonly position: TriggerPosition
@@ -357,4 +359,6 @@ export interface InputTriggerSource {
 export interface TriggerGuard {
   /** plain: '/' and '@' live; claimed: '/' suppressed, '@' live; frozen: none. */
   readonly tier: 'plain' | 'claimed' | 'frozen'
+  /** Current draft attachment metadata, in display order. */
+  readonly attachments?: CandidateRequest['attachments']
 }
